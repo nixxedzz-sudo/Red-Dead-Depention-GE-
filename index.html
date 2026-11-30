@@ -3,52 +3,96 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Red Dead Depention - v0.1</title>
+  <title>Red Dead Depention - v0.2</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <!-- Menu Principal -->
+  <!-- TELA DE MENU (PRINCIPAL OU PAUSADO VIA ESC) -->
   <div id="menu-screen" class="screen">
     <canvas id="menu-bg"></canvas>
+    <div class="menu-overlay">
+      <div class="menu-card">
+        <p class="eyebrow">VELHO OESTE • FRONTIER</p>
+        <h1 class="game-title">RED DEAD DEPENTION</h1>
+        <p class="subtitle">Explore a fronteira, cuide da sua montaria e sobreviva ao deserto.</p>
 
-    <div class="menu-card">
-      <div class="subtitle">FAROESTE CARTUNESCO</div>
-      <h1 class="game-title">Red Dead<br /><span>Depention</span></h1>
-      <button id="play-btn" class="western-btn">Jogar</button>
+        <div class="menu-actions">
+          <button id="play-btn" class="btn btn-primary" type="button">Jogar</button>
+          <button id="controls-btn" class="btn btn-secondary" type="button">Controles</button>
+        </div>
+
+        <div id="controls-panel" class="controls-panel hidden" aria-live="polite">
+          <div class="controls-header">
+            <h2>Controles</h2>
+            <button id="close-controls-btn" class="btn-icon" type="button" aria-label="Fechar controles">✕</button>
+          </div>
+          <ul class="controls-list">
+            <li><span>Mover</span><strong>WASD / Setas / Joystick</strong></li>
+            <li><span>Correr (Stamina)</span><strong>Shift</strong></li>
+            <li><span>Montar / Desmontar</span><strong>Espaço / E</strong></li>
+            <li><span>Assobiar para o Cavalo</span><strong>F</strong></li>
+            <li><span>Menu / Pausar</span><strong>ESC</strong></li>
+          </ul>
+        </div>
+      </div>
     </div>
-
-    <div class="version-tag">Versão 0.1</div>
+    <span class="version-tag">Versão 0.2</span>
   </div>
 
-  <!-- Tela do Jogo -->
+  <!-- TELA DO JOGO -->
   <div id="game-screen" class="screen hidden">
     <canvas id="game-canvas"></canvas>
 
-    <!-- HUD Superior -->
+    <!-- HUD LIMPO: STATUS + BARRAS DE VIDA E STAMINA -->
     <div class="hud-top">
-      <div class="hud-badge" id="status-badge">🤠 A pé</div>
-      <div class="hud-controls-hint">
-        <span><b>WASD / Setas</b> Mover</span>
-        <span><b>Espaço / E</b> Montar / Desmontar</span>
-        <span><b>F</b> Assobiar</span>
+      <div class="hud-left-cluster">
+        <div id="status-badge" class="hud-pill">🤠 A pé</div>
+        <div class="vitals-box">
+          <div class="vital-row">
+            <span class="vital-label">❤️ Vida</span>
+            <div class="vital-track">
+              <div id="hp-bar-fill" class="vital-fill hp-fill"></div>
+            </div>
+            <span id="hp-text" class="vital-value">100</span>
+          </div>
+          <div class="vital-row">
+            <span class="vital-label">⚡ Stamina</span>
+            <div class="vital-track">
+              <div id="stamina-bar-fill" class="vital-fill stamina-fill"></div>
+            </div>
+            <span id="stamina-text" class="vital-value">100</span>
+          </div>
+        </div>
       </div>
-      <button id="menu-return-btn" class="mini-btn" title="Voltar ao Menu">Menu</button>
     </div>
 
-    <!-- Controles Touch (Mobile) -->
-    <div id="mobile-controls" class="mobile-controls">
+    <!-- MINIMAPAREDONDO NO CANTO INFERIOR ESQUERDO -->
+    <div id="minimap-wrapper" class="minimap-wrapper" title="Minimapa">
+      <canvas id="minimap-canvas" width="168" height="168"></canvas>
+      <span class="minimap-ring"></span>
+    </div>
+
+    <!-- CONTROLES TOUCH PARA DISPOSITIVOS MÓVEIS -->
+    <div id="touch-controls" class="touch-controls">
       <div id="joystick-zone" class="joystick-zone">
         <div id="joystick-stick" class="joystick-stick"></div>
       </div>
-      <div class="mobile-actions">
-        <button id="btn-whistle" class="action-btn">Assobiar</button>
-        <button id="btn-mount" class="action-btn primary">Montar</button>
+      <div class="action-buttons">
+        <button id="btn-sprint" class="touch-btn" type="button">Correr</button>
+        <button id="btn-mount" class="touch-btn" type="button">Montar</button>
+        <button id="btn-whistle" class="touch-btn" type="button">Assobiar</button>
       </div>
     </div>
 
-    <div class="version-tag in-game">Versão 0.1</div>
+    <!-- ANIMAÇÃO DE MORTE E TRANSIÇÃO -->
+    <div id="death-overlay" class="death-overlay hidden">
+      <div id="death-banner" class="death-banner">MORTO</div>
+    </div>
+
+    <span class="version-tag">Versão 0.2</span>
   </div>
 
+  <script src="world-data.js"></script>
   <script src="game.js"></script>
 </body>
 </html>
