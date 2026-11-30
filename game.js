@@ -164,7 +164,6 @@ function createDesertGroundPattern() {
   tile.height = 256;
   const tctx = tile.getContext('2d');
 
-  // Base terrosa/areia seca de deserto com variação realista
   const grad = tctx.createLinearGradient(0, 0, 256, 256);
   grad.addColorStop(0, '#c8965a');
   grad.addColorStop(0.5, '#be8a4e');
@@ -172,7 +171,6 @@ function createDesertGroundPattern() {
   tctx.fillStyle = grad;
   tctx.fillRect(0, 0, 256, 256);
 
-  // Ondulações suaves de duna/sedimento
   for (let i = 0; i < 14; i++) {
     const y = (i * 22) % 256;
     tctx.strokeStyle = i % 2 === 0 ? 'rgba(235, 194, 138, 0.14)' : 'rgba(110, 70, 32, 0.14)';
@@ -183,7 +181,6 @@ function createDesertGroundPattern() {
     tctx.stroke();
   }
 
-  // Ruído granular de areia e cascalho fino (semente determinística)
   let seed = 4219;
   function rand() {
     seed = (seed * 16807) % 2147483647;
@@ -205,7 +202,6 @@ function createDesertGroundPattern() {
     tctx.fillRect(gx, gy, sz, sz);
   }
 
-  // Pequenas fissuras secas no solo
   tctx.strokeStyle = 'rgba(88, 52, 22, 0.22)';
   tctx.lineWidth = 1.2;
   for (let c = 0; c < 18; c++) {
@@ -276,14 +272,11 @@ const pond = { x: 1240, y: 860, rx: 130, ry: 88 };
 const campfire = { x: 840, y: 555 };
 
 const obstacles = [
-  // Cabana
   { type: 'box', x: cabin.x + 8, y: cabin.y + 34, w: cabin.w - 16, h: cabin.h - 32 },
-  // Pedras angulosas
   { type: 'circle', kind: 'rock', x: 420, y: 380, r: 29, seed: 11 },
   { type: 'circle', kind: 'rock', x: 1120, y: 410, r: 25, seed: 23 },
   { type: 'circle', kind: 'rock', x: 1360, y: 650, r: 33, seed: 37 },
   { type: 'circle', kind: 'rock', x: 520, y: 920, r: 27, seed: 53 },
-  // Cactos
   { type: 'circle', kind: 'cactus', x: 350, y: 620, r: 16, seed: 101 },
   { type: 'circle', kind: 'cactus', x: 560, y: 310, r: 16, seed: 107 },
   { type: 'circle', kind: 'cactus', x: 1050, y: 290, r: 16, seed: 113 },
@@ -293,16 +286,15 @@ const obstacles = [
   { type: 'circle', kind: 'cactus', x: 340, y: 1040, r: 16, seed: 149 }
 ];
 
-// Detalhes decorativos no chão
 const groundDetails = Array.from({ length: 90 }, (_, i) => ({
   x: 75 + ((i * 257) % (WORLD.width - 150)),
   y: 75 + ((i * 193) % (WORLD.height - 150)),
   type: i % 4 === 0 ? 'pebble' : i % 4 === 1 ? 'sanddot' : 'tuft'
 }));
 
-const fireSparks = Array.from({ length: 8 }, (_, i) => ({
-  offset: i * 0.45,
-  drift: ((i % 3) - 1) * 7
+const fireSparks = Array.from({ length: 12 }, (_, i) => ({
+  offset: i * 0.32,
+  drift: Math.sin(i * 2.1) * 11
 }));
 
 const chimneySmoke = Array.from({ length: 6 }, (_, i) => ({
@@ -344,7 +336,6 @@ window.addEventListener('keyup', (e) => {
   keys[e.key.toLowerCase()] = false;
 });
 
-// Controles Mobile
 const joyZone = document.getElementById('joystick-zone');
 const joyStick = document.getElementById('joystick-stick');
 let joyActive = false;
@@ -470,7 +461,6 @@ function resolveObstacles(entity) {
       }
     }
   }
-  // Água liberada para personagem e cavalo entrarem/atravessarem
 }
 
 function spawnDustOrSplash(x, y, footYOffset, heavy = false) {
@@ -635,7 +625,6 @@ function drawGame(time) {
   ctx.fillStyle = desertPattern || '#c28e52';
   ctx.fillRect(0, 0, WORLD.width, WORLD.height);
 
-  // Variações amplas de sedimento/argila/areia
   ctx.fillStyle = 'rgba(130, 84, 42, 0.16)';
   ctx.beginPath();
   ctx.ellipse(540, 560, 360, 230, 0.2, 0, Math.PI * 2);
@@ -648,7 +637,7 @@ function drawGame(time) {
   ctx.ellipse(420, 960, 250, 155, 0.25, 0, Math.PI * 2);
   ctx.fill();
 
-  // 2. Estrada de terra batida com textura e cascalho
+  // 2. Estrada de terra batida
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
@@ -701,7 +690,7 @@ function drawGame(time) {
     }
   });
 
-  // 4. Lago/Água realista (atravessável a pé ou a cavalo)
+  // 4. Lago/Água realista
   drawRealisticPond(time);
 
   // 5. Poeira e respingos no chão
@@ -781,19 +770,16 @@ function drawGame(time) {
 }
 
 function drawRealisticPond(time) {
-  // Margem de areia molhada e escurecida
   ctx.fillStyle = 'rgba(92, 62, 34, 0.52)';
   ctx.beginPath();
   ctx.ellipse(pond.x, pond.y, pond.rx + 18, pond.ry + 13, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Faixa de vegetação/limo na borda
   ctx.fillStyle = 'rgba(79, 107, 49, 0.58)';
   ctx.beginPath();
   ctx.ellipse(pond.x - 4, pond.y + 3, pond.rx + 9, pond.ry + 6, 0.04, 0, Math.PI * 2);
   ctx.fill();
 
-  // Gradiente de profundidade da água (raso nas bordas, profundo no centro)
   const waterGrad = ctx.createRadialGradient(
     pond.x - 18,
     pond.y - 14,
@@ -815,7 +801,6 @@ function drawRealisticPond(time) {
   ctx.fill();
   ctx.stroke();
 
-  // Cáusticas e ondas suaves na superfície
   ctx.save();
   ctx.beginPath();
   ctx.ellipse(pond.x, pond.y, pond.rx - 4, pond.ry - 4, 0, 0, Math.PI * 2);
@@ -833,7 +818,6 @@ function drawRealisticPond(time) {
     ctx.stroke();
   }
 
-  // Reflexo luminoso superior
   ctx.fillStyle = 'rgba(235, 253, 255, 0.16)';
   ctx.beginPath();
   ctx.ellipse(pond.x - 32, pond.y - 28, 42, 14, -0.2, 0, Math.PI * 2);
@@ -932,59 +916,115 @@ function drawCabin(time) {
   });
 }
 
+// Fogo texturizado com chamas em camadas, brasas, lenha e faíscas
 function drawCampfire(time) {
   const { x, y } = campfire;
+  const t = time * 0.012;
+  const sway = Math.sin(t) * 2.8;
+  const pulse = Math.cos(t * 1.4) * 2.2;
 
-  const warmth = ctx.createRadialGradient(x, y, 4, x, y, 52);
-  warmth.addColorStop(0, 'rgba(255, 166, 56, 0.34)');
-  warmth.addColorStop(1, 'rgba(255, 166, 56, 0)');
+  // Halo quente no chão
+  const warmth = ctx.createRadialGradient(x, y + 4, 4, x, y + 4, 62);
+  warmth.addColorStop(0, 'rgba(255, 145, 36, 0.42)');
+  warmth.addColorStop(0.55, 'rgba(255, 94, 20, 0.16)');
+  warmth.addColorStop(1, 'rgba(255, 94, 20, 0)');
   ctx.fillStyle = warmth;
   ctx.beginPath();
-  ctx.arc(x, y, 52, 0, Math.PI * 2);
+  ctx.arc(x, y + 4, 62, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.strokeStyle = '#2b160c';
-  ctx.lineWidth = 6;
-  ctx.lineCap = 'round';
+  // Toras de madeira em cruz com textura de casca e extremidades
+  const logs = [
+    { x1: x - 15, y1: y + 10, x2: x + 15, y2: y + 3 },
+    { x1: x - 14, y1: y + 2, x2: x + 14, y2: y + 11 },
+    { x1: x - 3, y1: y + 13, x2: x + 4, y2: y + 1 }
+  ];
+
+  logs.forEach((lg) => {
+    ctx.strokeStyle = '#2b160c';
+    ctx.lineWidth = 7;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(lg.x1, lg.y1);
+    ctx.lineTo(lg.x2, lg.y2);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#6b3517';
+    ctx.lineWidth = 3.6;
+    ctx.beginPath();
+    ctx.moveTo(lg.x1, lg.y1);
+    ctx.lineTo(lg.x2, lg.y2);
+    ctx.stroke();
+  });
+
+  // Cama de brasas incandescentes sob a chama
+  ctx.fillStyle = '#a82810';
   ctx.beginPath();
-  ctx.moveTo(x - 11, y + 2);
-  ctx.lineTo(x + 11, y + 8);
-  ctx.moveTo(x + 10, y + 2);
-  ctx.lineTo(x - 10, y + 8);
-  ctx.stroke();
+  ctx.ellipse(x, y + 6, 12, 5.5, 0, 0, Math.PI * 2);
+  ctx.fill();
 
-  ctx.strokeStyle = '#753d1c';
-  ctx.lineWidth = 3;
-  ctx.stroke();
+  ctx.fillStyle = '#ff6d1a';
+  ctx.beginPath();
+  ctx.ellipse(x + 2, y + 5, 6, 2.6, 0.2, 0, Math.PI * 2);
+  ctx.ellipse(x - 4, y + 7, 4, 2, -0.2, 0, Math.PI * 2);
+  ctx.fill();
 
-  for (let i = 0; i < 7; i++) {
-    const a = (i / 7) * Math.PI * 2;
-    drawOutlinedCircle(x + Math.cos(a) * 16, y + 4 + Math.sin(a) * 11, 4.5, '#8c837a', '#2b160c', 2);
+  // Pedras ao redor da fogueira
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const px = x + Math.cos(a) * 18;
+    const py = y + 6 + Math.sin(a) * 11;
+    drawOutlinedCircle(px, py, 4.3, '#82776c', '#2b160c', 2);
   }
 
-  const flicker = Math.sin(time * 0.015) * 2.5;
-  ctx.fillStyle = '#ff6b1a';
+  // Chama externa (vermelho-alaranjada com línguas de fogo)
+  ctx.fillStyle = '#e83e14';
   ctx.beginPath();
-  ctx.ellipse(x, y - 2, 10.5 + flicker * 0.6, 13 + flicker, 0, 0, Math.PI * 2);
+  ctx.moveTo(x - 12, y + 4);
+  ctx.quadraticCurveTo(x - 14, y - 10 - pulse, x - 4 + sway * 0.5, y - 22 - pulse);
+  ctx.quadraticCurveTo(x, y - 13, x + 2 + sway * 0.7, y - 26 - pulse);
+  ctx.quadraticCurveTo(x + 13, y - 11 - pulse, x + 12, y + 4);
+  ctx.quadraticCurveTo(x, y + 8, x - 12, y + 4);
+  ctx.closePath();
   ctx.fill();
 
-  ctx.fillStyle = '#ffd54f';
+  // Chama intermediária (laranja vivo)
+  ctx.fillStyle = '#ff8c1a';
   ctx.beginPath();
-  ctx.ellipse(x, y, 6 + flicker * 0.3, 8 + flicker * 0.6, 0, 0, Math.PI * 2);
+  ctx.moveTo(x - 8.5, y + 3);
+  ctx.quadraticCurveTo(x - 9, y - 8 - pulse * 0.6, x + sway * 0.6, y - 19 - pulse * 0.7);
+  ctx.quadraticCurveTo(x + 9, y - 8 - pulse * 0.6, x + 8.5, y + 3);
+  ctx.closePath();
   ctx.fill();
 
+  // Núcleo quente (amarelo brilhante / branco no centro)
+  ctx.fillStyle = '#ffe066';
+  ctx.beginPath();
+  ctx.moveTo(x - 5, y + 2);
+  ctx.quadraticCurveTo(x - 4, y - 5, x + sway * 0.35, y - 11 - pulse * 0.4);
+  ctx.quadraticCurveTo(x + 4, y - 5, x + 5, y + 2);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#fff9d6';
+  ctx.beginPath();
+  ctx.ellipse(x + sway * 0.2, y - 1, 2.8, 4.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Faíscas subindo e cintilando
   fireSparks.forEach((sp) => {
-    const t = ((time * 0.0012 + sp.offset) % 1);
-    const fx = x + sp.drift * t + Math.sin(time * 0.01 + sp.offset) * 3;
-    const fy = y - 10 - t * 28;
-    ctx.fillStyle = `rgba(255, 196, 77, ${(1 - t) * 0.85})`;
+    const progress = ((time * 0.0011 + sp.offset) % 1);
+    const fx = x + sp.drift * progress + Math.sin(time * 0.009 + sp.offset * 3) * 3.5;
+    const fy = y - 8 - progress * 34;
+    const alpha = (1 - progress) * 0.9;
+    const radius = Math.max(0.8, 2.3 * (1 - progress * 0.6));
+    ctx.fillStyle = progress < 0.4 ? `rgba(255, 226, 112, ${alpha})` : `rgba(255, 118, 28, ${alpha})`;
     ctx.beginPath();
-    ctx.arc(fx, fy, 2.2 * (1 - t * 0.5), 0, Math.PI * 2);
+    ctx.arc(fx, fy, radius, 0, Math.PI * 2);
     ctx.fill();
   });
 }
 
-// Pedra com faces angulosas e arestas marcadas (não circular)
 function drawAngularRock(x, y, r, seed = 1) {
   const j = Math.sin(seed) * 0.14;
   const pts = [
@@ -997,7 +1037,6 @@ function drawAngularRock(x, y, r, seed = 1) {
     [x - r * 0.25, y + r * 0.78]
   ];
 
-  // Sombra angulosa no chão
   ctx.fillStyle = 'rgba(43, 22, 12, 0.28)';
   ctx.beginPath();
   pts.forEach(([px, py], idx) => {
@@ -1009,7 +1048,6 @@ function drawAngularRock(x, y, r, seed = 1) {
   ctx.closePath();
   ctx.fill();
 
-  // Corpo principal da pedra
   ctx.fillStyle = '#8b7f74';
   ctx.strokeStyle = '#2b160c';
   ctx.lineWidth = 3;
@@ -1022,7 +1060,6 @@ function drawAngularRock(x, y, r, seed = 1) {
   ctx.closePath();
   ctx.fill();
 
-  // Face iluminada superior/esquerda
   ctx.fillStyle = '#aba095';
   ctx.beginPath();
   ctx.moveTo(pts[1][0], pts[1][1]);
@@ -1033,7 +1070,6 @@ function drawAngularRock(x, y, r, seed = 1) {
   ctx.closePath();
   ctx.fill();
 
-  // Face sombreada inferior/direita
   ctx.fillStyle = '#695f56';
   ctx.beginPath();
   ctx.moveTo(x + r * 0.05, y - r * 0.05);
@@ -1044,7 +1080,6 @@ function drawAngularRock(x, y, r, seed = 1) {
   ctx.closePath();
   ctx.fill();
 
-  // Contorno externo nítido e arestas internas
   ctx.strokeStyle = '#2b160c';
   ctx.lineWidth = 3;
   ctx.beginPath();
@@ -1066,7 +1101,6 @@ function drawAngularRock(x, y, r, seed = 1) {
   ctx.stroke();
 }
 
-// Cacto com textura de gomos, nervuras e espinhos
 function drawTexturedCactus(x, y, r, seed = 1) {
   ctx.fillStyle = 'rgba(43, 22, 12, 0.25)';
   ctx.beginPath();
@@ -1075,7 +1109,6 @@ function drawTexturedCactus(x, y, r, seed = 1) {
 
   const armShift = (seed % 2 === 0 ? 1 : -1) * 2;
 
-  // Braços do cacto
   ctx.strokeStyle = '#2b160c';
   ctx.lineWidth = 10.5;
   ctx.lineCap = 'round';
@@ -1093,7 +1126,6 @@ function drawTexturedCactus(x, y, r, seed = 1) {
   ctx.lineWidth = 6;
   ctx.stroke();
 
-  // Tronco principal
   ctx.fillStyle = '#53ad49';
   ctx.strokeStyle = '#2b160c';
   ctx.lineWidth = 3;
@@ -1102,7 +1134,6 @@ function drawTexturedCactus(x, y, r, seed = 1) {
   ctx.fill();
   ctx.stroke();
 
-  // Sulcos / gomos verticais texturizados
   ctx.strokeStyle = '#33752c';
   ctx.lineWidth = 1.6;
   [-0.26, 0, 0.26].forEach((offset) => {
@@ -1112,7 +1143,6 @@ function drawTexturedCactus(x, y, r, seed = 1) {
     ctx.stroke();
   });
 
-  // Realce claro em um dos gomos
   ctx.strokeStyle = 'rgba(196, 247, 168, 0.45)';
   ctx.lineWidth = 1.6;
   ctx.beginPath();
@@ -1120,7 +1150,6 @@ function drawTexturedCactus(x, y, r, seed = 1) {
   ctx.lineTo(x - r * 0.36, y + r * 0.05);
   ctx.stroke();
 
-  // Pequenos espinhos ao longo do tronco e braços
   ctx.strokeStyle = '#f5ead0';
   ctx.lineWidth = 1.4;
   const spines = [
@@ -1136,168 +1165,206 @@ function drawTexturedCactus(x, y, r, seed = 1) {
     ctx.stroke();
   });
 
-  // Florzinha no topo
   drawOutlinedCircle(x, y - r * 1.72, 4.3, '#ff5c77', '#2b160c', 1.5);
 }
 
 // ==========================================
-// CAVALO 2.5D (4 DIREÇÕES + ANIMAÇÃO)
+// CAVALO 2.5D DETALHADO (4 DIREÇÕES)
 // ==========================================
 function drawHorse25D(time) {
   const dir = horse.dir;
-  const bob = horse.moving ? Math.abs(Math.sin(horse.walkCycle)) * 3.6 : Math.sin(time * 0.003) * 0.8;
-  const legSwing = horse.moving ? Math.sin(horse.walkCycle) * 7.5 : 0;
+  const bob = horse.moving ? Math.abs(Math.sin(horse.walkCycle)) * 3.8 : Math.sin(time * 0.003) * 0.9;
+  const legSwing = horse.moving ? Math.sin(horse.walkCycle) * 7.8 : 0;
 
   ctx.save();
   ctx.translate(horse.x, horse.y);
 
-  // Sombra no chão
-  ctx.fillStyle = 'rgba(43, 22, 12, 0.28)';
+  // Sombra elíptica no chão
+  ctx.fillStyle = 'rgba(38, 18, 9, 0.32)';
   ctx.beginPath();
-  ctx.ellipse(0, 14, dir === 'left' || dir === 'right' ? 28 : 18, 10, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 14, dir === 'left' || dir === 'right' ? 29 : 19, 10.5, 0, 0, Math.PI * 2);
   ctx.fill();
 
   if (dir === 'left' || dir === 'right') {
     const sign = dir === 'right' ? 1 : -1;
     ctx.scale(sign, 1);
 
-    // Pernas traseiras e dianteiras com sombra
+    // Pernas traseiras e dianteiras de fundo (mais escuras para dar profundidade)
     ctx.strokeStyle = '#2b160c';
     ctx.lineWidth = 6.8;
     ctx.lineCap = 'round';
-
     ctx.beginPath();
-    ctx.moveTo(-14, 2 - bob);
-    ctx.lineTo(-16 - legSwing * 0.75, 13);
-    ctx.moveTo(12, 2 - bob);
-    ctx.lineTo(14 + legSwing * 0.75, 13);
+    ctx.moveTo(-12, 2 - bob);
+    ctx.lineTo(-10 + legSwing * 0.7, 13);
+    ctx.moveTo(14, 2 - bob);
+    ctx.lineTo(12 - legSwing * 0.7, 13);
     ctx.stroke();
 
-    ctx.strokeStyle = '#733517';
+    ctx.strokeStyle = '#662d13';
     ctx.lineWidth = 3.2;
     ctx.beginPath();
-    ctx.moveTo(-14, 2 - bob);
-    ctx.lineTo(-16 - legSwing * 0.75, 12);
-    ctx.moveTo(12, 2 - bob);
-    ctx.lineTo(14 + legSwing * 0.75, 12);
+    ctx.moveTo(-12, 2 - bob);
+    ctx.lineTo(-10 + legSwing * 0.7, 12);
+    ctx.moveTo(14, 2 - bob);
+    ctx.lineTo(12 - legSwing * 0.7, 12);
     ctx.stroke();
 
-    // Rabo
+    // Rabo espesso com pontas
     ctx.strokeStyle = '#2b160c';
-    ctx.lineWidth = 6;
+    ctx.lineWidth = 7;
     ctx.beginPath();
-    ctx.moveTo(-22, -4 - bob);
-    ctx.quadraticCurveTo(-33, -2 - bob, -31, 9 + Math.sin(horse.walkCycle) * 3.5);
+    ctx.moveTo(-22, -5 - bob);
+    ctx.quadraticCurveTo(-34, -3 - bob, -32, 9 + Math.sin(horse.walkCycle) * 3.8);
     ctx.stroke();
 
-    ctx.strokeStyle = '#47210e';
-    ctx.lineWidth = 2.6;
+    ctx.strokeStyle = '#4a210d';
+    ctx.lineWidth = 3.4;
+    ctx.beginPath();
+    ctx.moveTo(-22, -5 - bob);
+    ctx.quadraticCurveTo(-33, -3 - bob, -31, 8 + Math.sin(horse.walkCycle) * 3.8);
     ctx.stroke();
 
-    // Corpo do cavalo com gradiente de pelagem
-    const bodyGrad = ctx.createLinearGradient(0, -14 - bob, 0, 8 - bob);
-    bodyGrad.addColorStop(0, '#a6572c');
+    // Corpo do cavalo com gradiente e sombreamento muscular
+    const bodyGrad = ctx.createLinearGradient(0, -15 - bob, 0, 8 - bob);
+    bodyGrad.addColorStop(0, '#ad5b2e');
+    bodyGrad.addColorStop(0.65, '#8c4520');
+    bodyGrad.addColorStop(1, '#693014');
+    ctx.fillStyle = bodyGrad;
+    ctx.strokeStyle = '#2b160c';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(-23, -14 - bob, 46, 21, 10.5);
+    ctx.fill();
+    ctx.stroke();
+
+    // Destaque suave no dorso/garupa
+    ctx.fillStyle = 'rgba(242, 168, 107, 0.24)';
+    ctx.beginPath();
+    ctx.ellipse(-6, -10 - bob, 13, 4.5, -0.05, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Pernas da frente (mais próximas)
+    ctx.strokeStyle = '#2b160c';
+    ctx.lineWidth = 6.6;
+    ctx.beginPath();
+    ctx.moveTo(-15, 3 - bob);
+    ctx.lineTo(-17 - legSwing, 14);
+    ctx.moveTo(11, 3 - bob);
+    ctx.lineTo(13 + legSwing, 14);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#964b24';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-15, 3 - bob);
+    ctx.lineTo(-17 - legSwing, 13);
+    ctx.moveTo(11, 3 - bob);
+    ctx.lineTo(13 + legSwing, 13);
+    ctx.stroke();
+
+    // Cascos
+    ctx.fillStyle = '#2b160c';
+    ctx.beginPath();
+    ctx.arc(-17 - legSwing, 14, 3.2, 0, Math.PI * 2);
+    ctx.arc(13 + legSwing, 14, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Sela detalhada com manta e estribo
+    ctx.fillStyle = '#4e7a85';
+    ctx.strokeStyle = '#2b160c';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.roundRect(-10, -13 - bob, 19, 11, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#e39442';
+    ctx.beginPath();
+    ctx.roundRect(-8, -17 - bob, 15, 10, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    // Pescoço e cabeça esculpidos
+    ctx.fillStyle = '#8c4520';
+    ctx.beginPath();
+    ctx.roundRect(11, -27 - bob, 15, 22, 7.5);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#9e5128';
+    ctx.beginPath();
+    ctx.roundRect(13, -29 - bob, 22, 12.5, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    // Focinho / narina / rédea
+    ctx.fillStyle = '#572710';
+    ctx.beginPath();
+    ctx.arc(31.5, -22.5 - bob, 1.7, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#3b1c0c';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(29, -18 - bob);
+    ctx.lineTo(14, -12 - bob);
+    ctx.stroke();
+
+    // Olho e orelha
+    ctx.fillStyle = '#2b160c';
+    ctx.beginPath();
+    ctx.arc(25, -24.5 - bob, 2.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(25.6, -25.1 - bob, 0.7, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#693014';
+    ctx.beginPath();
+    ctx.ellipse(17, -31 - bob, 3.3, 5.8, -0.22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Crina texturizada
+    ctx.strokeStyle = '#3b1a0a';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(14, -27 - bob);
+    ctx.quadraticCurveTo(9, -19 - bob, 8, -9 - bob);
+    ctx.stroke();
+
+    // Personagem montado desenhado já alinhado ao sistema espelhado do cavalo
+    if (player.mounted) {
+      drawMountedRiderInHorseSpace(-1, -13 - bob, 'right', horse.walkCycle * 0.5, horse.moving);
+    }
+  } else if (dir === 'down') {
+    // Cavalo indo para baixo (frente/3-4)
+    ctx.strokeStyle = '#2b160c';
+    ctx.lineWidth = 6.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-8.5, 4 - bob);
+    ctx.lineTo(-9.5 - legSwing * 0.6, 14);
+    ctx.moveTo(8.5, 4 - bob);
+    ctx.lineTo(9.5 + legSwing * 0.6, 14);
+    ctx.stroke();
+
+    const bodyGrad = ctx.createLinearGradient(-15, 0, 15, 0);
+    bodyGrad.addColorStop(0, '#783817');
+    bodyGrad.addColorStop(0.5, '#9e5128');
     bodyGrad.addColorStop(1, '#783817');
     ctx.fillStyle = bodyGrad;
     ctx.strokeStyle = '#2b160c';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.roundRect(-22, -13 - bob, 44, 20, 10);
+    ctx.roundRect(-15, -13 - bob, 30, 21, 10.5);
     ctx.fill();
     ctx.stroke();
 
-    // Pernas da frente
-    ctx.strokeStyle = '#2b160c';
-    ctx.lineWidth = 6.2;
+    ctx.fillStyle = '#e39442';
     ctx.beginPath();
-    ctx.moveTo(-11, 3 - bob);
-    ctx.lineTo(-9 + legSwing, 14);
-    ctx.moveTo(15, 3 - bob);
-    ctx.lineTo(17 - legSwing, 14);
-    ctx.stroke();
-
-    ctx.strokeStyle = '#8f4722';
-    ctx.lineWidth = 2.8;
-    ctx.beginPath();
-    ctx.moveTo(-11, 3 - bob);
-    ctx.lineTo(-9 + legSwing, 13);
-    ctx.moveTo(15, 3 - bob);
-    ctx.lineTo(17 - legSwing, 13);
-    ctx.stroke();
-
-    // Sela de couro
-    ctx.fillStyle = '#e09141';
-    ctx.beginPath();
-    ctx.roundRect(-8, -16 - bob, 15, 11, 4);
-    ctx.fill();
-    ctx.stroke();
-
-    // Pescoço e cabeça
-    ctx.fillStyle = '#85401d';
-    ctx.beginPath();
-    ctx.roundRect(12, -26 - bob, 14, 21, 7);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = '#994e26';
-    ctx.beginPath();
-    ctx.roundRect(14, -28 - bob, 20, 12, 6);
-    ctx.fill();
-    ctx.stroke();
-
-    // Focinho/narina
-    ctx.fillStyle = '#5e2b12';
-    ctx.beginPath();
-    ctx.arc(31, -22 - bob, 1.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Olho e orelha
-    ctx.fillStyle = '#2b160c';
-    ctx.beginPath();
-    ctx.arc(25, -24 - bob, 2, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#5c280e';
-    ctx.beginPath();
-    ctx.ellipse(17, -30 - bob, 3.2, 5.5, -0.2, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Crina
-    ctx.strokeStyle = '#38190a';
-    ctx.lineWidth = 3.8;
-    ctx.beginPath();
-    ctx.moveTo(14, -26 - bob);
-    ctx.lineTo(9, -9 - bob);
-    ctx.stroke();
-
-    if (player.mounted) {
-      drawPlayer25D(-1, -13 - bob, dir, horse.walkCycle * 0.5, horse.moving, true);
-    }
-  } else if (dir === 'down') {
-    // Cavalo indo para baixo (visão frontal/3-4)
-    ctx.strokeStyle = '#2b160c';
-    ctx.lineWidth = 6.2;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(-8, 4 - bob);
-    ctx.lineTo(-9 - legSwing * 0.6, 14);
-    ctx.moveTo(8, 4 - bob);
-    ctx.lineTo(9 + legSwing * 0.6, 14);
-    ctx.stroke();
-
-    // Corpo
-    ctx.fillStyle = '#914923';
-    ctx.strokeStyle = '#2b160c';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.roundRect(-14, -12 - bob, 28, 20, 10);
-    ctx.fill();
-    ctx.stroke();
-
-    // Sela
-    ctx.fillStyle = '#e09141';
-    ctx.beginPath();
-    ctx.roundRect(-11, -14 - bob, 22, 10, 4);
+    ctx.roundRect(-11.5, -15 - bob, 23, 10.5, 4);
     ctx.fill();
     ctx.stroke();
 
@@ -1305,78 +1372,82 @@ function drawHorse25D(time) {
       drawPlayer25D(0, -13 - bob, 'down', horse.walkCycle * 0.5, horse.moving, true);
     }
 
-    // Cabeça abaixada para baixo
-    ctx.fillStyle = '#85401d';
+    // Cabeça frontal do cavalo
+    ctx.fillStyle = '#8c4520';
     ctx.beginPath();
-    ctx.roundRect(-7, -4 - bob, 14, 15, 6);
+    ctx.roundRect(-7.5, -5 - bob, 15, 16, 6.5);
     ctx.fill();
     ctx.stroke();
 
-    // Orelhas
-    ctx.fillStyle = '#5c280e';
+    ctx.fillStyle = '#a8592e';
     ctx.beginPath();
-    ctx.ellipse(-7, -6 - bob, 3, 5, -0.3, 0, Math.PI * 2);
-    ctx.ellipse(7, -6 - bob, 3, 5, 0.3, 0, Math.PI * 2);
+    ctx.roundRect(-5.5, 3 - bob, 11, 8, 4.5);
     ctx.fill();
 
-    // Olhos frontais
+    // Orelhas
+    ctx.fillStyle = '#693014';
+    ctx.beginPath();
+    ctx.ellipse(-7.5, -7 - bob, 3.2, 5.5, -0.3, 0, Math.PI * 2);
+    ctx.ellipse(7.5, -7 - bob, 3.2, 5.5, 0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Olhos e narinas frontais
     ctx.fillStyle = '#2b160c';
     ctx.beginPath();
-    ctx.arc(-3.5, 4 - bob, 1.7, 0, Math.PI * 2);
-    ctx.arc(3.5, 4 - bob, 1.7, 0, Math.PI * 2);
+    ctx.arc(-4, 3 - bob, 1.8, 0, Math.PI * 2);
+    ctx.arc(4, 3 - bob, 1.8, 0, Math.PI * 2);
+    ctx.arc(-2.2, 8 - bob, 1.3, 0, Math.PI * 2);
+    ctx.arc(2.2, 8 - bob, 1.3, 0, Math.PI * 2);
     ctx.fill();
   } else {
-    // Cavalo indo para cima (visão traseira/costas)
-    // Rabo balançando
-    ctx.strokeStyle = '#38190a';
-    ctx.lineWidth = 6;
+    // Cavalo indo para cima (costas)
+    ctx.strokeStyle = '#3b1a0a';
+    ctx.lineWidth = 6.5;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(0, 5 - bob);
-    ctx.lineTo(Math.sin(horse.walkCycle) * 5, 15);
+    ctx.moveTo(0, 4 - bob);
+    ctx.lineTo(Math.sin(horse.walkCycle) * 5.5, 15);
     ctx.stroke();
 
     ctx.strokeStyle = '#2b160c';
-    ctx.lineWidth = 6.2;
+    ctx.lineWidth = 6.5;
     ctx.beginPath();
-    ctx.moveTo(-8, 3 - bob);
-    ctx.lineTo(-9 + legSwing * 0.6, 13);
-    ctx.moveTo(8, 3 - bob);
-    ctx.lineTo(9 - legSwing * 0.6, 13);
+    ctx.moveTo(-8.5, 3 - bob);
+    ctx.lineTo(-9.5 + legSwing * 0.6, 13);
+    ctx.moveTo(8.5, 3 - bob);
+    ctx.lineTo(9.5 - legSwing * 0.6, 13);
     ctx.stroke();
 
-    // Corpo
     ctx.fillStyle = '#85401d';
     ctx.strokeStyle = '#2b160c';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.roundRect(-14, -13 - bob, 28, 20, 10);
+    ctx.roundRect(-15, -13 - bob, 30, 21, 10.5);
     ctx.fill();
     ctx.stroke();
 
-    // Pescoço e cabeça para cima
     ctx.fillStyle = '#783817';
     ctx.beginPath();
-    ctx.roundRect(-7, -25 - bob, 14, 14, 6);
+    ctx.roundRect(-7.5, -26 - bob, 15, 14.5, 6.5);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = '#38190a';
+    ctx.fillStyle = '#3b1a0a';
     ctx.beginPath();
-    ctx.roundRect(-4, -27 - bob, 8, 12, 4);
+    ctx.roundRect(-4.2, -27 - bob, 8.4, 13, 4);
     ctx.fill();
 
-    // Orelhas
-    ctx.fillStyle = '#5c280e';
+    ctx.fillStyle = '#693014';
     ctx.beginPath();
-    ctx.ellipse(-6, -27 - bob, 2.8, 5, -0.25, 0, Math.PI * 2);
-    ctx.ellipse(6, -27 - bob, 2.8, 5, 0.25, 0, Math.PI * 2);
+    ctx.ellipse(-6.5, -27 - bob, 3, 5.2, -0.25, 0, Math.PI * 2);
+    ctx.ellipse(6.5, -27 - bob, 3, 5.2, 0.25, 0, Math.PI * 2);
     ctx.fill();
+    ctx.stroke();
 
-    // Sela
-    ctx.fillStyle = '#e09141';
+    ctx.fillStyle = '#e39442';
     ctx.beginPath();
-    ctx.roundRect(-11, -13 - bob, 22, 10, 4);
+    ctx.roundRect(-11.5, -13 - bob, 23, 10.5, 4);
     ctx.fill();
     ctx.stroke();
 
@@ -1388,8 +1459,116 @@ function drawHorse25D(time) {
   ctx.restore();
 }
 
+// Desenha o cowboy montado dentro do espaço já espelhado do cavalo (esquerda/direita)
+function drawMountedRiderInHorseSpace(x, y, localDir, walkCycle, isMoving) {
+  const bob = isMoving ? Math.abs(Math.sin(walkCycle)) * 2.2 : 0;
+  const stride = isMoving ? Math.sin(walkCycle) * 4.5 : 0;
+
+  ctx.save();
+  ctx.translate(x, y);
+
+  // Perna dobrada sobre a sela
+  ctx.strokeStyle = '#2b160c';
+  ctx.lineWidth = 5.5;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(0, 3 - bob);
+  ctx.lineTo(3 - stride * 0.4, 9 - bob);
+  ctx.stroke();
+
+  ctx.strokeStyle = '#394f70';
+  ctx.lineWidth = 2.8;
+  ctx.beginPath();
+  ctx.moveTo(0, 3 - bob);
+  ctx.lineTo(2.5 - stride * 0.4, 8 - bob);
+  ctx.stroke();
+
+  // Braço estendido segurando a rédea
+  ctx.strokeStyle = '#2b160c';
+  ctx.lineWidth = 4.6;
+  ctx.beginPath();
+  ctx.moveTo(2, -4 - bob);
+  ctx.lineTo(10, -1 - bob + stride * 0.35);
+  ctx.stroke();
+
+  // Poncho / tronco detalhado
+  const ponchoGrad = ctx.createLinearGradient(0, -8 - bob, 0, 6 - bob);
+  ponchoGrad.addColorStop(0, '#4c769c');
+  ponchoGrad.addColorStop(1, '#2f4b66');
+  ctx.fillStyle = ponchoGrad;
+  ctx.strokeStyle = '#2b160c';
+  ctx.lineWidth = 2.8;
+  ctx.beginPath();
+  ctx.roundRect(-10.5, -7.5 - bob, 21, 14, 6);
+  ctx.fill();
+  ctx.stroke();
+
+  // Faixa/bordado do poncho
+  ctx.strokeStyle = '#e8c484';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(-8, 3.5 - bob);
+  ctx.lineTo(8, 3.5 - bob);
+  ctx.stroke();
+
+  // Lenço vermelho
+  ctx.fillStyle = '#db3d30';
+  ctx.beginPath();
+  ctx.roundRect(-7.5, -9.5 - bob, 15, 5, 2.5);
+  ctx.fill();
+  ctx.stroke();
+
+  // Rosto voltado para a frente do cavalo (+X local)
+  ctx.fillStyle = '#f5c495';
+  ctx.strokeStyle = '#2b160c';
+  ctx.lineWidth = 2.8;
+  ctx.beginPath();
+  ctx.arc(0.5, -14.5 - bob, 8.8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Sombra sutil na nuca
+  ctx.fillStyle = 'rgba(156, 96, 52, 0.25)';
+  ctx.beginPath();
+  ctx.arc(-2.5, -14.5 - bob, 6, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Olho e bigode na direção do olhar
+  ctx.fillStyle = '#2b160c';
+  ctx.beginPath();
+  ctx.arc(5.3, -15 - bob, 1.8, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = '#593319';
+  ctx.lineWidth = 2.1;
+  ctx.beginPath();
+  ctx.moveTo(3, -11 - bob);
+  ctx.lineTo(8.2, -11.3 - bob);
+  ctx.stroke();
+
+  // Chapéu de cowboy com faixa e sombra
+  ctx.fillStyle = '#cf8542';
+  ctx.strokeStyle = '#2b160c';
+  ctx.lineWidth = 2.8;
+  ctx.beginPath();
+  ctx.ellipse(1, -20.5 - bob, 16, 5.8, -0.06, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#ad6829';
+  ctx.beginPath();
+  ctx.roundRect(-8, -29 - bob, 16.5, 9.5, 5);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#4a250c';
+  ctx.fillRect(-7.5, -22.5 - bob, 15.5, 2.4);
+
+  ctx.restore();
+}
+
 // ==========================================
-// PERSONAGEM 2.5D (4 DIREÇÕES + ROSTO CORRIGIDO)
+// PERSONAGEM 2.5D DETALHADO (4 DIREÇÕES)
 // ==========================================
 function drawPlayer25D(x, y, dir, walkCycle, isMoving, isMounted) {
   const bob = isMoving ? Math.abs(Math.sin(walkCycle)) * 2.6 : 0;
@@ -1399,16 +1578,15 @@ function drawPlayer25D(x, y, dir, walkCycle, isMoving, isMounted) {
   ctx.translate(x, y);
 
   if (!isMounted) {
-    ctx.fillStyle = 'rgba(43, 22, 12, 0.28)';
+    ctx.fillStyle = 'rgba(38, 18, 9, 0.3)';
     ctx.beginPath();
-    ctx.ellipse(0, 16, 15, 6.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 16, 15.5, 6.8, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Pernas com botas
     ctx.strokeStyle = '#2b160c';
     ctx.lineWidth = 6.8;
     ctx.lineCap = 'round';
-
     ctx.beginPath();
     ctx.moveTo(-4.5, 5 - bob);
     ctx.lineTo(-4.5 - stride, 15);
@@ -1420,17 +1598,22 @@ function drawPlayer25D(x, y, dir, walkCycle, isMoving, isMounted) {
     ctx.lineWidth = 3.6;
     ctx.beginPath();
     ctx.moveTo(-4.5, 5 - bob);
-    ctx.lineTo(-4.5 - stride * 0.75, 12.5);
+    ctx.lineTo(-4.5 - stride * 0.75, 12);
     ctx.moveTo(4.5, 5 - bob);
-    ctx.lineTo(4.5 + stride * 0.75, 12.5);
+    ctx.lineTo(4.5 + stride * 0.75, 12);
     ctx.stroke();
+
+    ctx.fillStyle = '#5c2e14';
+    ctx.beginPath();
+    ctx.arc(-4.5 - stride, 14.5, 3, 0, Math.PI * 2);
+    ctx.arc(4.5 + stride, 14.5, 3, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   if (dir === 'left' || dir === 'right') {
     const sign = dir === 'right' ? 1 : -1;
     ctx.scale(sign, 1);
 
-    // Braço de trás
     ctx.strokeStyle = '#2b160c';
     ctx.lineWidth = 5;
     ctx.beginPath();
@@ -1438,16 +1621,24 @@ function drawPlayer25D(x, y, dir, walkCycle, isMoving, isMounted) {
     ctx.lineTo(-2 + stride * 0.65, 3 - bob);
     ctx.stroke();
 
-    // Tronco / Poncho
-    ctx.fillStyle = '#3d6180';
+    const ponchoGrad = ctx.createLinearGradient(0, -8 - bob, 0, 7 - bob);
+    ponchoGrad.addColorStop(0, '#4c769c');
+    ponchoGrad.addColorStop(1, '#2f4b66');
+    ctx.fillStyle = ponchoGrad;
     ctx.strokeStyle = '#2b160c';
     ctx.lineWidth = 2.8;
     ctx.beginPath();
-    ctx.roundRect(-10, -7 - bob, 20, 14, 6);
+    ctx.roundRect(-10.5, -7.5 - bob, 21, 14.5, 6);
     ctx.fill();
     ctx.stroke();
 
-    // Braço da frente
+    ctx.strokeStyle = '#e8c484';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-8, 4 - bob);
+    ctx.lineTo(8, 4 - bob);
+    ctx.stroke();
+
     ctx.strokeStyle = '#2b160c';
     ctx.lineWidth = 5;
     ctx.beginPath();
@@ -1455,170 +1646,184 @@ function drawPlayer25D(x, y, dir, walkCycle, isMoving, isMounted) {
     ctx.lineTo(2 - stride * 0.65, 3 - bob);
     ctx.stroke();
 
-    // Lenço vermelho
     ctx.fillStyle = '#db3d30';
     ctx.beginPath();
-    ctx.roundRect(-7, -9 - bob, 14, 5, 2.5);
+    ctx.roundRect(-7.5, -9.5 - bob, 15, 5, 2.5);
     ctx.fill();
     ctx.stroke();
 
-    // Cabeça e rosto voltados para o lado do movimento (sign > 0 após scale)
-    ctx.fillStyle = '#f2be8d';
+    ctx.fillStyle = '#f5c495';
     ctx.strokeStyle = '#2b160c';
     ctx.lineWidth = 2.8;
     ctx.beginPath();
-    ctx.arc(0, -14 - bob, 8.5, 0, Math.PI * 2);
+    ctx.arc(0.5, -14.5 - bob, 8.8, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    // Olho e bigode na direção do movimento
+    ctx.fillStyle = 'rgba(156, 96, 52, 0.25)';
+    ctx.beginPath();
+    ctx.arc(-2.5, -14.5 - bob, 6, 0, Math.PI * 2);
+    ctx.fill();
+
     ctx.fillStyle = '#2b160c';
     ctx.beginPath();
-    ctx.arc(4.8, -14.5 - bob, 1.7, 0, Math.PI * 2);
+    ctx.arc(5.2, -15 - bob, 1.8, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.strokeStyle = '#593319';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.1;
     ctx.beginPath();
-    ctx.moveTo(2.5, -10.5 - bob);
-    ctx.lineTo(7.5, -10.8 - bob);
+    ctx.moveTo(3, -11 - bob);
+    ctx.lineTo(8, -11.3 - bob);
     ctx.stroke();
 
-    // Chapéu de cowboy
-    ctx.fillStyle = '#c9803e';
+    ctx.fillStyle = '#cf8542';
     ctx.strokeStyle = '#2b160c';
     ctx.lineWidth = 2.8;
     ctx.beginPath();
-    ctx.ellipse(0.5, -20 - bob, 15.5, 5.5, -0.06, 0, Math.PI * 2);
+    ctx.ellipse(1, -20.5 - bob, 16, 5.8, -0.06, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = '#a66326';
+    ctx.fillStyle = '#ad6829';
     ctx.beginPath();
-    ctx.roundRect(-8, -28 - bob, 16, 9, 5);
+    ctx.roundRect(-8, -29 - bob, 16.5, 9.5, 5);
     ctx.fill();
     ctx.stroke();
+
+    ctx.fillStyle = '#4a250c';
+    ctx.fillRect(-7.5, -22.5 - bob, 15.5, 2.4);
   } else if (dir === 'down') {
-    // Personagem olhando para baixo (frente)
-    ctx.fillStyle = '#3d6180';
+    const ponchoGrad = ctx.createLinearGradient(0, -8 - bob, 0, 7 - bob);
+    ponchoGrad.addColorStop(0, '#4c769c');
+    ponchoGrad.addColorStop(1, '#2f4b66');
+    ctx.fillStyle = ponchoGrad;
     ctx.strokeStyle = '#2b160c';
     ctx.lineWidth = 2.8;
     ctx.beginPath();
-    ctx.roundRect(-11, -7 - bob, 22, 14, 6);
+    ctx.roundRect(-11.5, -7.5 - bob, 23, 14.5, 6);
     ctx.fill();
     ctx.stroke();
 
-    // Detalhe central do colete/camisa
-    ctx.strokeStyle = '#253c52';
-    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = '#e8c484';
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.moveTo(0, -6 - bob);
+    ctx.moveTo(-9, 4 - bob);
+    ctx.lineTo(9, 4 - bob);
+    ctx.moveTo(0, -5 - bob);
     ctx.lineTo(0, 6 - bob);
     ctx.stroke();
 
-    // Braços laterais
     ctx.strokeStyle = '#2b160c';
     ctx.lineWidth = 5;
     ctx.beginPath();
-    ctx.moveTo(-11, -4 - bob);
-    ctx.lineTo(-12, 3 - bob + stride * 0.45);
-    ctx.moveTo(11, -4 - bob);
-    ctx.lineTo(12, 3 - bob - stride * 0.45);
+    ctx.moveTo(-11.5, -4 - bob);
+    ctx.lineTo(-12.5, 3 - bob + stride * 0.45);
+    ctx.moveTo(11.5, -4 - bob);
+    ctx.lineTo(12.5, 3 - bob - stride * 0.45);
     ctx.stroke();
 
-    // Lenço vermelho
     ctx.fillStyle = '#db3d30';
     ctx.beginPath();
-    ctx.roundRect(-8, -9 - bob, 16, 5, 2.5);
+    ctx.roundRect(-8, -9.5 - bob, 16, 5, 2.5);
     ctx.fill();
     ctx.stroke();
 
-    // Rosto frontal
-    ctx.fillStyle = '#f2be8d';
+    ctx.fillStyle = '#f5c495';
     ctx.strokeStyle = '#2b160c';
     ctx.lineWidth = 2.8;
     ctx.beginPath();
-    ctx.arc(0, -14 - bob, 8.5, 0, Math.PI * 2);
+    ctx.arc(0, -14.5 - bob, 8.8, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    // Dois olhos e bigode
     ctx.fillStyle = '#2b160c';
     ctx.beginPath();
-    ctx.arc(-3.3, -14.5 - bob, 1.7, 0, Math.PI * 2);
-    ctx.arc(3.3, -14.5 - bob, 1.7, 0, Math.PI * 2);
+    ctx.arc(-3.4, -15 - bob, 1.8, 0, Math.PI * 2);
+    ctx.arc(3.4, -15 - bob, 1.8, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.strokeStyle = '#593319';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.1;
     ctx.beginPath();
-    ctx.moveTo(-4.5, -10.5 - bob);
-    ctx.quadraticCurveTo(0, -12.5 - bob, 4.5, -10.5 - bob);
+    ctx.moveTo(-4.8, -11 - bob);
+    ctx.quadraticCurveTo(0, -13 - bob, 4.8, -11 - bob);
     ctx.stroke();
 
-    // Chapéu de cowboy
-    ctx.fillStyle = '#c9803e';
+    ctx.fillStyle = '#cf8542';
     ctx.strokeStyle = '#2b160c';
     ctx.lineWidth = 2.8;
     ctx.beginPath();
-    ctx.ellipse(0, -20 - bob, 15.5, 5.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, -20.5 - bob, 16, 5.8, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = '#a66326';
+    ctx.fillStyle = '#ad6829';
     ctx.beginPath();
-    ctx.roundRect(-8, -28 - bob, 16, 9, 5);
+    ctx.roundRect(-8, -29 - bob, 16, 9.5, 5);
     ctx.fill();
     ctx.stroke();
+
+    ctx.fillStyle = '#4a250c';
+    ctx.fillRect(-7.5, -22.5 - bob, 15, 2.4);
   } else {
-    // Personagem indo para cima (costas)
-    ctx.fillStyle = '#3d6180';
+    const ponchoGrad = ctx.createLinearGradient(0, -8 - bob, 0, 7 - bob);
+    ponchoGrad.addColorStop(0, '#456b8c');
+    ponchoGrad.addColorStop(1, '#294259');
+    ctx.fillStyle = ponchoGrad;
     ctx.strokeStyle = '#2b160c';
     ctx.lineWidth = 2.8;
     ctx.beginPath();
-    ctx.roundRect(-11, -7 - bob, 22, 14, 6);
+    ctx.roundRect(-11.5, -7.5 - bob, 23, 14.5, 6);
     ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = '#e8c484';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-9, 4 - bob);
+    ctx.lineTo(9, 4 - bob);
     ctx.stroke();
 
     ctx.strokeStyle = '#2b160c';
     ctx.lineWidth = 5;
     ctx.beginPath();
-    ctx.moveTo(-11, -4 - bob);
-    ctx.lineTo(-12, 3 - bob - stride * 0.45);
-    ctx.moveTo(11, -4 - bob);
-    ctx.lineTo(12, 3 - bob + stride * 0.45);
+    ctx.moveTo(-11.5, -4 - bob);
+    ctx.lineTo(-12.5, 3 - bob - stride * 0.45);
+    ctx.moveTo(11.5, -4 - bob);
+    ctx.lineTo(12.5, 3 - bob + stride * 0.45);
     ctx.stroke();
 
-    // Lenço vermelho nas costas
     ctx.fillStyle = '#db3d30';
     ctx.beginPath();
-    ctx.roundRect(-8, -9 - bob, 16, 5, 2.5);
+    ctx.roundRect(-8, -9.5 - bob, 16, 5, 2.5);
     ctx.fill();
     ctx.stroke();
 
-    // Nuca / parte de trás da cabeça
     ctx.fillStyle = '#d49d6a';
     ctx.strokeStyle = '#2b160c';
     ctx.lineWidth = 2.8;
     ctx.beginPath();
-    ctx.arc(0, -14 - bob, 8.5, 0, Math.PI * 2);
+    ctx.arc(0, -14.5 - bob, 8.8, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    // Chapéu de cowboy
-    ctx.fillStyle = '#c9803e';
+    ctx.fillStyle = '#cf8542';
     ctx.strokeStyle = '#2b160c';
     ctx.lineWidth = 2.8;
     ctx.beginPath();
-    ctx.ellipse(0, -20 - bob, 15.5, 5.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, -20.5 - bob, 16, 5.8, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = '#a66326';
+    ctx.fillStyle = '#ad6829';
     ctx.beginPath();
-    ctx.roundRect(-8, -28 - bob, 16, 9, 5);
+    ctx.roundRect(-8, -29 - bob, 16, 9.5, 5);
     ctx.fill();
     ctx.stroke();
+
+    ctx.fillStyle = '#4a250c';
+    ctx.fillRect(-7.5, -22.5 - bob, 15, 2.4);
   }
 
   ctx.restore();
