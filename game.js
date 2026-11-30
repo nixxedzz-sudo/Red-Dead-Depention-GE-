@@ -97,7 +97,7 @@ function drawMenuBackground(dt, time = 0) {
   menuCtx.arc(sunX, sunY, sunR, 0, Math.PI * 2);
   menuCtx.fill();
 
-  // Mesas/Montanhas ao fundo com faixa iluminada no topo
+  // Mesas/Montanhas ao fundo
   menuCtx.fillStyle = '#7d291d';
   menuCtx.beginPath();
   menuCtx.moveTo(0, h * 0.72);
@@ -165,7 +165,7 @@ function drawMenuCactus(x, y, scale) {
 }
 
 // ==========================================
-// DADOS DO MUNDO (PEQUENO MAPA TOP-DOWN)
+// DADOS DO MUNDO (CÂMERA 2.5D INCLINADA)
 // ==========================================
 const WORLD = {
   width: 1800,
@@ -178,8 +178,11 @@ const player = {
   radius: 18,
   speed: 195,
   angle: 0,
+  facingX: 1,
+  facingY: 0,
   mounted: false,
-  walkCycle: 0
+  walkCycle: 0,
+  moving: false
 };
 
 const horse = {
@@ -188,8 +191,11 @@ const horse = {
   radius: 24,
   speed: 350,
   angle: Math.PI * 0.85,
+  facingX: -1,
+  facingY: 0,
   whistled: false,
-  walkCycle: 0
+  walkCycle: 0,
+  moving: false
 };
 
 // Obstáculos e cenário
@@ -198,31 +204,30 @@ const pond = { x: 1240, y: 860, rx: 125, ry: 85 };
 const campfire = { x: 840, y: 555 };
 
 const obstacles = [
-  // Cabana
-  { type: 'box', x: cabin.x, y: cabin.y, w: cabin.w, h: cabin.h },
+  // Cabana (base de colisão na parte inferior para permitir profundidade 2.5D)
+  { type: 'box', x: cabin.x + 8, y: cabin.y + 34, w: cabin.w - 16, h: cabin.h - 32 },
   // Pedras
-  { type: 'circle', kind: 'rock', x: 420, y: 380, r: 30 },
-  { type: 'circle', kind: 'rock', x: 1120, y: 410, r: 26 },
-  { type: 'circle', kind: 'rock', x: 1360, y: 650, r: 34 },
-  { type: 'circle', kind: 'rock', x: 520, y: 920, r: 28 },
+  { type: 'circle', kind: 'rock', x: 420, y: 380, r: 28 },
+  { type: 'circle', kind: 'rock', x: 1120, y: 410, r: 24 },
+  { type: 'circle', kind: 'rock', x: 1360, y: 650, r: 32 },
+  { type: 'circle', kind: 'rock', x: 520, y: 920, r: 26 },
   // Cactos
-  { type: 'circle', kind: 'cactus', x: 350, y: 620, r: 16 },
-  { type: 'circle', kind: 'cactus', x: 560, y: 310, r: 16 },
-  { type: 'circle', kind: 'cactus', x: 1050, y: 290, r: 16 },
-  { type: 'circle', kind: 'cactus', x: 1470, y: 460, r: 16 },
-  { type: 'circle', kind: 'cactus', x: 1490, y: 980, r: 16 },
-  { type: 'circle', kind: 'cactus', x: 760, y: 1020, r: 16 },
-  { type: 'circle', kind: 'cactus', x: 340, y: 1040, r: 16 }
+  { type: 'circle', kind: 'cactus', x: 350, y: 620, r: 15 },
+  { type: 'circle', kind: 'cactus', x: 560, y: 310, r: 15 },
+  { type: 'circle', kind: 'cactus', x: 1050, y: 290, r: 15 },
+  { type: 'circle', kind: 'cactus', x: 1470, y: 460, r: 15 },
+  { type: 'circle', kind: 'cactus', x: 1490, y: 980, r: 15 },
+  { type: 'circle', kind: 'cactus', x: 760, y: 1020, r: 15 },
+  { type: 'circle', kind: 'cactus', x: 340, y: 1040, r: 15 }
 ];
 
-// Detalhes decorativos no chão (tufos de grama seca, pedrinhas e grãos de areia)
+// Detalhes decorativos no chão
 const groundDetails = Array.from({ length: 85 }, (_, i) => ({
   x: 75 + ((i * 257) % (WORLD.width - 150)),
   y: 75 + ((i * 193) % (WORLD.height - 150)),
   type: i % 4 === 0 ? 'pebble' : i % 4 === 1 ? 'sanddot' : 'tuft'
 }));
 
-// Faíscas suaves da fogueira e fumaça da chaminé
 const fireSparks = Array.from({ length: 8 }, (_, i) => ({
   offset: i * 0.45,
   drift: ((i % 3) - 1) * 7
@@ -233,10 +238,7 @@ const chimneySmoke = Array.from({ length: 6 }, (_, i) => ({
   drift: Math.sin(i * 1.7) * 12
 }));
 
-// Poeira dos passos/cascos
 const dustParticles = [];
-
-// Efeito visual do assobio
 let whistleRipple = null;
 
 // ==========================================
@@ -313,28 +315,31 @@ document.getElementById('btn-whistle').addEventListener('click', whistleHorse);
 // ==========================================
 function toggleMount() {
   if (player.mounted) {
-    // Desmontar ao lado esquerdo do cavalo
     player.mounted = false;
     const sideAngle = horse.angle - Math.PI / 2;
     player.x = horse.x + Math.cos(sideAngle) * 38;
     player.y = horse.y + Math.sin(sideAngle) * 38;
     player.angle = horse.angle;
+    player.facingX = Math.cos(player.angle);
+    player.facingY = Math.sin(player.angle);
     updateHudStatus();
   } else {
-    // Verificar proximidade com o cavalo
     const dist = Math.hypot(player.x - horse.x, player.y - horse.y);
     if (dist <= 65) {
       player.mounted = true;
       horse.whistled = false;
       player.x = horse.x;
       player.y = horse.y;
+      player.angle = horse.angle;
+      player.facingX = horse.facingX;
+      player.facingY = horse.facingY;
       updateHudStatus();
     }
   }
 }
 
 function whistleHorse() {
-  whistleRipple = { x: player.x, y: player.y, r: 10, alpha: 1 };
+  whistleRipple = { x: player.x, y: player.y + 8, r: 10, alpha: 1 };
   if (!player.mounted) {
     horse.whistled = true;
   }
@@ -385,7 +390,6 @@ function resolveObstacles(entity) {
     }
   }
 
-  // Evitar atravessar o centro do lago
   const pdx = (entity.x - pond.x) / pond.rx;
   const pdy = (entity.y - pond.y) / pond.ry;
   const pDist = Math.hypot(pdx, pdy);
@@ -398,7 +402,7 @@ function resolveObstacles(entity) {
 function spawnDust(x, y) {
   dustParticles.push({
     x: x + (Math.random() - 0.5) * 10,
-    y: y + (Math.random() - 0.5) * 10,
+    y: y + (Math.random() - 0.5) * 6,
     r: 4 + Math.random() * 4,
     alpha: 0.55
   });
@@ -423,52 +427,76 @@ function updateGame(dt) {
   }
 
   if (player.mounted) {
-    // Controlando o cavalo
-    if (len > 0.05) {
+    horse.moving = len > 0.05;
+    player.moving = horse.moving;
+
+    if (horse.moving) {
       horse.x += moveX * horse.speed * dt;
       horse.y += moveY * horse.speed * dt;
       horse.angle = Math.atan2(moveY, moveX);
-      horse.walkCycle += dt * 14;
-      if (Math.random() < 0.45) spawnDust(horse.x, horse.y + 10);
+      horse.facingX = moveX;
+      horse.facingY = moveY;
+      horse.walkCycle += dt * 15;
+      if (Math.random() < 0.45) spawnDust(horse.x, horse.y + 12);
+    } else {
+      horse.walkCycle = 0;
     }
+
     resolveObstacles(horse);
     resolveWorldBounds(horse);
 
     player.x = horse.x;
     player.y = horse.y;
     player.angle = horse.angle;
+    player.facingX = horse.facingX;
+    player.facingY = horse.facingY;
+    player.walkCycle = horse.walkCycle;
   } else {
-    // Controlando o cowboy a pé
-    if (len > 0.05) {
+    player.moving = len > 0.05;
+
+    if (player.moving) {
       player.x += moveX * player.speed * dt;
       player.y += moveY * player.speed * dt;
       player.angle = Math.atan2(moveY, moveX);
-      player.walkCycle += dt * 11;
-      if (Math.random() < 0.25) spawnDust(player.x, player.y + 10);
+      player.facingX = moveX;
+      player.facingY = moveY;
+      player.walkCycle += dt * 12;
+      if (Math.random() < 0.25) spawnDust(player.x, player.y + 14);
+    } else {
+      player.walkCycle = 0;
     }
+
     resolveObstacles(player);
     resolveWorldBounds(player);
 
-    // Se assobiou, o cavalo vem até perto do jogador
     if (horse.whistled) {
       const dx = player.x - horse.x;
       const dy = player.y - horse.y;
       const dist = Math.hypot(dx, dy);
 
       if (dist > 58) {
-        horse.x += (dx / dist) * (horse.speed * 0.85) * dt;
-        horse.y += (dy / dist) * (horse.speed * 0.85) * dt;
+        horse.moving = true;
+        const nx = dx / dist;
+        const ny = dy / dist;
+        horse.x += nx * (horse.speed * 0.85) * dt;
+        horse.y += ny * (horse.speed * 0.85) * dt;
         horse.angle = Math.atan2(dy, dx);
-        horse.walkCycle += dt * 13;
-        if (Math.random() < 0.35) spawnDust(horse.x, horse.y + 10);
+        horse.facingX = nx;
+        horse.facingY = ny;
+        horse.walkCycle += dt * 14;
+        if (Math.random() < 0.35) spawnDust(horse.x, horse.y + 12);
         resolveObstacles(horse);
       } else {
         horse.whistled = false;
+        horse.moving = false;
+        horse.walkCycle = 0;
       }
+    } else {
+      horse.moving = false;
+      horse.walkCycle = 0;
     }
   }
 
-  // Atualizar partículas de poeira
   for (let i = dustParticles.length - 1; i >= 0; i--) {
     const p = dustParticles[i];
     p.r += dt * 10;
@@ -476,7 +504,6 @@ function updateGame(dt) {
     if (p.alpha <= 0) dustParticles.splice(i, 1);
   }
 
-  // Atualizar onda do assobio
   if (whistleRipple) {
     whistleRipple.r += dt * 180;
     whistleRipple.alpha -= dt * 1.4;
@@ -485,7 +512,7 @@ function updateGame(dt) {
 }
 
 // ==========================================
-// RENDERIZAÇÃO CARTUNESCA TOP-DOWN
+// RENDERIZAÇÃO 2.5D CARTUNESCA
 // ==========================================
 function drawOutlinedCircle(x, y, r, fill, stroke = '#2b160c', lineWidth = 3) {
   ctx.fillStyle = fill;
@@ -501,7 +528,6 @@ function drawGame(time) {
   const w = canvas.width;
   const h = canvas.height;
 
-  // Câmera suave centralizada no jogador
   const camX = Math.max(0, Math.min(WORLD.width - w, player.x - w / 2));
   const camY = Math.max(0, Math.min(WORLD.height - h, player.y - h / 2));
 
@@ -509,7 +535,7 @@ function drawGame(time) {
   ctx.save();
   ctx.translate(-camX, -camY);
 
-  // 1. Areia/Terra base do deserto com gradiente quente
+  // 1. Areia/Terra base do deserto
   const sandGrad = ctx.createLinearGradient(0, 0, WORLD.width, WORLD.height);
   sandGrad.addColorStop(0, '#e8bc78');
   sandGrad.addColorStop(0.5, '#e3b36b');
@@ -517,7 +543,7 @@ function drawGame(time) {
   ctx.fillStyle = sandGrad;
   ctx.fillRect(0, 0, WORLD.width, WORLD.height);
 
-  // Manchas de terreno mais claras e escuras
+  // Manchas de terreno
   ctx.fillStyle = 'rgba(214, 158, 82, 0.45)';
   ctx.beginPath();
   ctx.ellipse(540, 560, 350, 225, 0.2, 0, Math.PI * 2);
@@ -530,7 +556,7 @@ function drawGame(time) {
   ctx.ellipse(420, 960, 240, 150, 0.25, 0, Math.PI * 2);
   ctx.fill();
 
-  // 2. Estrada de terra batida com borda e sulco central
+  // 2. Estrada de terra batida
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
@@ -583,7 +609,7 @@ function drawGame(time) {
     }
   });
 
-  // 4. Oásis / Lago pequeno com margem e ondas suaves
+  // 4. Oásis / Lago pequeno
   ctx.fillStyle = '#be8d4d';
   ctx.beginPath();
   ctx.ellipse(pond.x, pond.y, pond.rx + 18, pond.ry + 18, 0, 0, Math.PI * 2);
@@ -614,7 +640,6 @@ function drawGame(time) {
   ctx.fill();
   ctx.stroke();
 
-  // Ondas animadas na água
   const ripplePulse = Math.sin(time * 0.0025) * 4;
   ctx.strokeStyle = 'rgba(225, 252, 255, 0.45)';
   ctx.lineWidth = 2.5;
@@ -634,22 +659,7 @@ function drawGame(time) {
     ctx.fill();
   });
 
-  // 6. Fogueira animada com brilho quente e faíscas
-  drawCampfire(time);
-
-  // 7. Cabana de madeira top-down
-  drawCabin(time);
-
-  // 8. Pedras e Cactos
-  obstacles.forEach((obs) => {
-    if (obs.kind === 'rock') {
-      drawRock(obs.x, obs.y, obs.r);
-    } else if (obs.kind === 'cactus') {
-      drawCactus(obs.x, obs.y, obs.r);
-    }
-  });
-
-  // 9. Onda visual do assobio
+  // 6. Onda visual do assobio
   if (whistleRipple) {
     ctx.strokeStyle = `rgba(255, 248, 220, ${whistleRipple.alpha})`;
     ctx.lineWidth = 3;
@@ -658,78 +668,146 @@ function drawGame(time) {
     ctx.stroke();
   }
 
-  // 10. Cavalo e Jogador
-  drawHorse();
+  // 7. Entidades ordenadas por profundidade (Y-sort 2.5D)
+  const renderables = [];
+
+  renderables.push({
+    sortY: cabin.y + cabin.h,
+    draw: () => drawCabin(time)
+  });
+
+  renderables.push({
+    sortY: campfire.y + 8,
+    draw: () => drawCampfire(time)
+  });
+
+  obstacles.forEach((obs) => {
+    if (obs.kind === 'rock') {
+      renderables.push({
+        sortY: obs.y + obs.r * 0.6,
+        draw: () => drawRock(obs.x, obs.y, obs.r)
+      });
+    } else if (obs.kind === 'cactus') {
+      renderables.push({
+        sortY: obs.y + obs.r * 0.7,
+        draw: () => drawCactus(obs.x, obs.y, obs.r)
+      });
+    }
+  });
+
+  renderables.push({
+    sortY: horse.y + 14,
+    draw: () => drawHorse25D(time)
+  });
+
   if (!player.mounted) {
-    drawPlayer(player.x, player.y, player.angle, player.walkCycle, false);
-    drawMountPrompt();
+    renderables.push({
+      sortY: player.y + 16,
+      draw: () => {
+        drawPlayer25D(player.x, player.y, player.facingX, player.facingY, player.walkCycle, false);
+        drawMountPrompt();
+      }
+    });
   }
 
-  // 11. Cerca de madeira nas bordas do mapa
+  renderables.sort((a, b) => a.sortY - b.sortY);
+  renderables.forEach((item) => item.draw());
+
+  // 8. Cerca de madeira nas bordas do mapa
   drawWorldBorderFence();
 
   ctx.restore();
 }
 
 function drawCabin(time) {
-  // Sombra ampla da cabana
-  ctx.fillStyle = 'rgba(43, 22, 12, 0.28)';
+  // Sombra da cabana
+  ctx.fillStyle = 'rgba(43, 22, 12, 0.25)';
   ctx.beginPath();
-  ctx.roundRect(cabin.x + 12, cabin.y + 14, cabin.w, cabin.h, 12);
+  ctx.roundRect(cabin.x + 12, cabin.y + 16, cabin.w, cabin.h - 6, 12);
   ctx.fill();
 
-  // Base/varanda frontal
-  ctx.fillStyle = '#6e371b';
+  // Parede frontal 2.5D
+  const wallY = cabin.y + 44;
+  const wallH = cabin.h - 44;
+  ctx.fillStyle = '#b87642';
   ctx.strokeStyle = '#2b160c';
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 3.5;
   ctx.beginPath();
-  ctx.roundRect(cabin.x + 14, cabin.y + cabin.h - 10, cabin.w - 28, 18, 5);
+  ctx.roundRect(cabin.x + 8, wallY, cabin.w - 16, wallH, 6);
   ctx.fill();
   ctx.stroke();
 
-  // Telhado de madeira cartunesco
-  const roofGrad = ctx.createLinearGradient(cabin.x, cabin.y, cabin.x, cabin.y + cabin.h);
-  roofGrad.addColorStop(0, '#9c5029');
+  // Porta de madeira
+  const doorX = cabin.x + cabin.w / 2 - 13;
+  const doorY = wallY + wallH - 36;
+  ctx.fillStyle = '#6e3819';
+  ctx.beginPath();
+  ctx.roundRect(doorX, doorY, 26, 36, [6, 6, 0, 0]);
+  ctx.fill();
+  ctx.stroke();
+
+  // Maçaneta
+  ctx.fillStyle = '#ffd166';
+  ctx.beginPath();
+  ctx.arc(doorX + 20, doorY + 20, 2.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Janelas laterais
+  const winPositions = [cabin.x + 22, cabin.x + cabin.w - 42];
+  winPositions.forEach((wx) => {
+    ctx.fillStyle = '#ffe599';
+    ctx.beginPath();
+    ctx.roundRect(wx, wallY + 10, 20, 18, 3);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = '#2b160c';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(wx + 10, wallY + 10);
+    ctx.lineTo(wx + 10, wallY + 28);
+    ctx.moveTo(wx, wallY + 19);
+    ctx.lineTo(wx + 20, wallY + 19);
+    ctx.stroke();
+  });
+
+  // Telhado inclinado
+  const roofGrad = ctx.createLinearGradient(cabin.x, cabin.y, cabin.x, wallY + 8);
+  roofGrad.addColorStop(0, '#a6572e');
   roofGrad.addColorStop(1, '#78391a');
   ctx.fillStyle = roofGrad;
   ctx.strokeStyle = '#2b160c';
   ctx.lineWidth = 3.5;
   ctx.beginPath();
-  ctx.roundRect(cabin.x, cabin.y, cabin.w, cabin.h, 9);
+  ctx.roundRect(cabin.x, cabin.y, cabin.w, 50, 10);
   ctx.fill();
   ctx.stroke();
 
-  // Tábuas do telhado
+  // Linhas de telha
   ctx.strokeStyle = '#572710';
   ctx.lineWidth = 2;
-  for (let x = cabin.x + 22; x < cabin.x + cabin.w; x += 22) {
+  for (let x = cabin.x + 22; x < cabin.x + cabin.w - 8; x += 22) {
     ctx.beginPath();
-    ctx.moveTo(x, cabin.y + 3);
-    ctx.lineTo(x, cabin.y + cabin.h - 3);
+    ctx.moveTo(x, cabin.y + 4);
+    ctx.lineTo(x, cabin.y + 46);
     ctx.stroke();
   }
 
-  // Cumeeira central com destaque
-  ctx.fillStyle = '#b56338';
+  // Chaminé
+  const chimX = cabin.x + cabin.w - 32;
+  const chimY = cabin.y - 6;
+  ctx.fillStyle = '#8f8479';
+  ctx.strokeStyle = '#2b160c';
+  ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.roundRect(cabin.x + 4, cabin.y + cabin.h / 2 - 6, cabin.w - 8, 12, 4);
+  ctx.roundRect(chimX - 10, chimY, 20, 24, 4);
   ctx.fill();
   ctx.stroke();
 
-  // Chaminé de pedra
-  const chimX = cabin.x + cabin.w - 34;
-  const chimY = cabin.y + 14;
-  drawOutlinedCircle(chimX, chimY, 13, '#8f8479', '#2b160c', 2.8);
-  ctx.fillStyle = '#3b2419';
-  ctx.beginPath();
-  ctx.arc(chimX, chimY, 6, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Fumaça saindo da chaminé
   chimneySmoke.forEach((s) => {
     const t = ((time * 0.00045 + s.offset) % 1);
     const sx = chimX + s.drift * t + Math.sin(time * 0.002 + s.offset) * 5;
-    const sy = chimY - 12 - t * 46;
+    const sy = chimY - 6 - t * 44;
     const sr = 5 + t * 9;
     const sa = (1 - t) * 0.28;
     ctx.fillStyle = `rgba(255, 248, 235, ${sa})`;
@@ -742,7 +820,6 @@ function drawCabin(time) {
 function drawCampfire(time) {
   const { x, y } = campfire;
 
-  // Brilho quente no chão
   const warmth = ctx.createRadialGradient(x, y, 4, x, y, 52);
   warmth.addColorStop(0, 'rgba(255, 166, 56, 0.34)');
   warmth.addColorStop(1, 'rgba(255, 166, 56, 0)');
@@ -751,44 +828,40 @@ function drawCampfire(time) {
   ctx.arc(x, y, 52, 0, Math.PI * 2);
   ctx.fill();
 
-  // Lenha cruzada
   ctx.strokeStyle = '#2b160c';
   ctx.lineWidth = 6;
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(x - 11, y - 5);
-  ctx.lineTo(x + 11, y + 6);
-  ctx.moveTo(x + 10, y - 6);
-  ctx.lineTo(x - 10, y + 6);
+  ctx.moveTo(x - 11, y + 2);
+  ctx.lineTo(x + 11, y + 8);
+  ctx.moveTo(x + 10, y + 2);
+  ctx.lineTo(x - 10, y + 8);
   ctx.stroke();
 
   ctx.strokeStyle = '#753d1c';
   ctx.lineWidth = 3;
   ctx.stroke();
 
-  // Pedrinhas em volta
   for (let i = 0; i < 7; i++) {
     const a = (i / 7) * Math.PI * 2;
-    drawOutlinedCircle(x + Math.cos(a) * 16, y + Math.sin(a) * 16, 4.5, '#8c837a', '#2b160c', 2);
+    drawOutlinedCircle(x + Math.cos(a) * 16, y + 4 + Math.sin(a) * 11, 4.5, '#8c837a', '#2b160c', 2);
   }
 
-  // Chama pulsante
   const flicker = Math.sin(time * 0.015) * 2.5;
   ctx.fillStyle = '#ff6b1a';
   ctx.beginPath();
-  ctx.arc(x, y, 10.5 + flicker, 0, Math.PI * 2);
+  ctx.ellipse(x, y - 2, 10.5 + flicker * 0.6, 13 + flicker, 0, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.fillStyle = '#ffd54f';
   ctx.beginPath();
-  ctx.arc(x, y, 6 + flicker * 0.5, 0, Math.PI * 2);
+  ctx.ellipse(x, y, 6 + flicker * 0.3, 8 + flicker * 0.6, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Faíscas subindo
   fireSparks.forEach((sp) => {
     const t = ((time * 0.0012 + sp.offset) % 1);
     const fx = x + sp.drift * t + Math.sin(time * 0.01 + sp.offset) * 3;
-    const fy = y - 6 - t * 28;
+    const fy = y - 10 - t * 28;
     ctx.fillStyle = `rgba(255, 196, 77, ${(1 - t) * 0.85})`;
     ctx.beginPath();
     ctx.arc(fx, fy, 2.2 * (1 - t * 0.5), 0, Math.PI * 2);
@@ -799,18 +872,16 @@ function drawCampfire(time) {
 function drawRock(x, y, r) {
   ctx.fillStyle = 'rgba(43, 22, 12, 0.25)';
   ctx.beginPath();
-  ctx.arc(x + 6, y + 7, r, 0, Math.PI * 2);
+  ctx.ellipse(x + 4, y + r * 0.55, r * 1.1, r * 0.5, 0, 0, Math.PI * 2);
   ctx.fill();
 
   drawOutlinedCircle(x, y, r, '#998e82', '#2b160c', 3);
 
-  // Faceta de sombra interna
   ctx.fillStyle = 'rgba(72, 62, 54, 0.25)';
   ctx.beginPath();
   ctx.arc(x + r * 0.18, y + r * 0.2, r * 0.65, 0, Math.PI * 2);
   ctx.fill();
 
-  // Realce superior
   ctx.fillStyle = '#bdb2a6';
   ctx.beginPath();
   ctx.arc(x - r * 0.26, y - r * 0.26, r * 0.42, 0, Math.PI * 2);
@@ -820,43 +891,75 @@ function drawRock(x, y, r) {
 function drawCactus(x, y, r) {
   ctx.fillStyle = 'rgba(43, 22, 12, 0.25)';
   ctx.beginPath();
-  ctx.arc(x + 6, y + 7, r, 0, Math.PI * 2);
+  ctx.ellipse(x + 3, y + r * 0.75, r * 1.15, r * 0.45, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Braços laterais top-down
-  drawOutlinedCircle(x - r * 0.95, y, r * 0.52, '#4ea843', '#2b160c', 2.5);
-  drawOutlinedCircle(x + r * 0.95, y - 3, r * 0.52, '#4ea843', '#2b160c', 2.5);
-  // Corpo central
-  drawOutlinedCircle(x, y, r, '#5ec251', '#2b160c', 3);
-  // Brilho no cacto
-  ctx.fillStyle = 'rgba(182, 245, 152, 0.45)';
+  // Tronco vertical com braços em 2.5D
+  ctx.strokeStyle = '#2b160c';
+  ctx.lineWidth = 10;
+  ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.arc(x - r * 0.28, y - r * 0.28, r * 0.34, 0, Math.PI * 2);
+  ctx.moveTo(x - r * 0.95, y - r * 0.6);
+  ctx.lineTo(x - r * 0.95, y - r * 0.1);
+  ctx.lineTo(x, y - r * 0.1);
+  ctx.moveTo(x + r * 0.95, y - r * 0.85);
+  ctx.lineTo(x + r * 0.95, y - r * 0.25);
+  ctx.lineTo(x, y - r * 0.25);
+  ctx.stroke();
+
+  ctx.strokeStyle = '#4ea843';
+  ctx.lineWidth = 5.5;
+  ctx.stroke();
+
+  ctx.fillStyle = '#5ec251';
+  ctx.strokeStyle = '#2b160c';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.roundRect(x - r * 0.55, y - r * 1.65, r * 1.1, r * 1.9, r * 0.55);
   ctx.fill();
-  // Florzinha no topo
-  drawOutlinedCircle(x + 2, y - 2, 4.2, '#ff5c77', '#2b160c', 1.5);
+  ctx.stroke();
+
+  drawOutlinedCircle(x, y - r * 1.68, 4.2, '#ff5c77', '#2b160c', 1.5);
 }
 
-function drawHorse() {
+function drawHorse25D(time) {
+  const dirX = horse.facingX >= 0 ? 1 : -1;
+  const bob = horse.moving ? Math.abs(Math.sin(horse.walkCycle)) * 3.5 : Math.sin(time * 0.003) * 0.8;
+  const legSwing = horse.moving ? Math.sin(horse.walkCycle) * 7 : 0;
+
   ctx.save();
   ctx.translate(horse.x, horse.y);
-  ctx.rotate(horse.angle);
 
-  const bob = Math.sin(horse.walkCycle) * 1.8;
-
-  // Sombra
+  // Sombra no chão
   ctx.fillStyle = 'rgba(43, 22, 12, 0.28)';
   ctx.beginPath();
-  ctx.ellipse(3, 7, 31, 16.5, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 14, 28, 10, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Rabo
+  ctx.scale(dirX, 1);
+
+  // Pernas traseiras e dianteiras
   ctx.strokeStyle = '#2b160c';
   ctx.lineWidth = 6.5;
   ctx.lineCap = 'round';
+
+  // Perna de trás
   ctx.beginPath();
-  ctx.moveTo(-24, 0);
-  ctx.lineTo(-36, Math.sin(horse.walkCycle) * 4.5);
+  ctx.moveTo(-14, 2 - bob);
+  ctx.lineTo(-16 - legSwing * 0.7, 13);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(12, 2 - bob);
+  ctx.lineTo(14 + legSwing * 0.7, 13);
+  ctx.stroke();
+
+  // Rabo
+  ctx.strokeStyle = '#2b160c';
+  ctx.lineWidth = 5.5;
+  ctx.beginPath();
+  ctx.moveTo(-22, -4 - bob);
+  ctx.quadraticCurveTo(-32, -2 - bob, -31, 8 + Math.sin(horse.walkCycle) * 3);
   ctx.stroke();
 
   // Corpo do cavalo
@@ -864,99 +967,162 @@ function drawHorse() {
   ctx.strokeStyle = '#2b160c';
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.ellipse(0, 0, 26, 14 + bob * 0.2, 0, 0, Math.PI * 2);
+  ctx.roundRect(-22, -13 - bob, 44, 20, 10);
   ctx.fill();
   ctx.stroke();
 
-  // Realce no dorso
-  ctx.fillStyle = 'rgba(227, 146, 86, 0.28)';
+  // Perna da frente
+  ctx.strokeStyle = '#2b160c';
+  ctx.lineWidth = 6;
   ctx.beginPath();
-  ctx.ellipse(-2, -4, 17, 6.5, 0, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.moveTo(-11, 3 - bob);
+  ctx.lineTo(-9 + legSwing, 14);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(15, 3 - bob);
+  ctx.lineTo(17 - legSwing, 14);
+  ctx.stroke();
 
   // Sela de couro
   ctx.fillStyle = '#de8e3e';
   ctx.beginPath();
-  ctx.roundRect(-9, -10, 16, 20, 5);
+  ctx.roundRect(-8, -16 - bob, 15, 11, 4);
   ctx.fill();
   ctx.stroke();
 
   // Pescoço e cabeça
-  ctx.fillStyle = '#7d3b19';
+  ctx.fillStyle = '#85401d';
   ctx.beginPath();
-  ctx.ellipse(23, 0, 12, 8.5, 0, 0, Math.PI * 2);
+  ctx.roundRect(12, -26 - bob, 14, 21, 7);
   ctx.fill();
   ctx.stroke();
 
-  // Crina no pescoço
+  ctx.fillStyle = '#914923';
+  ctx.beginPath();
+  ctx.roundRect(14, -28 - bob, 20, 12, 6);
+  ctx.fill();
+  ctx.stroke();
+
+  // Olho e orelha do cavalo
+  ctx.fillStyle = '#2b160c';
+  ctx.beginPath();
+  ctx.arc(26, -23 - bob, 2, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#5c280e';
+  ctx.beginPath();
+  ctx.ellipse(17, -30 - bob, 3.2, 5.5, -0.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Crina
   ctx.strokeStyle = '#2b160c';
   ctx.lineWidth = 3.5;
   ctx.beginPath();
-  ctx.moveTo(14, -2);
-  ctx.lineTo(25, -2);
+  ctx.moveTo(14, -26 - bob);
+  ctx.lineTo(10, -10 - bob);
   ctx.stroke();
 
-  // Orelhas
-  ctx.fillStyle = '#5c280e';
-  ctx.beginPath();
-  ctx.arc(20, -7, 3.2, 0, Math.PI * 2);
-  ctx.arc(20, 7, 3.2, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Se o jogador estiver montado, desenha o cowboy em cima da sela
+  // Se montado, desenha o personagem em 2.5D sobre o cavalo
   if (player.mounted) {
-    drawPlayer(-2, 0, 0, horse.walkCycle, true);
+    drawPlayer25D(-1, -13 - bob, horse.facingX, horse.facingY, horse.walkCycle * 0.5, true);
   }
 
   ctx.restore();
 }
 
-function drawPlayer(x, y, angle, walkCycle, isLocalCoords) {
+function drawPlayer25D(x, y, facingX, facingY, walkCycle, isMounted) {
+  const dirX = facingX >= 0 ? 1 : -1;
+  const bob = Math.abs(Math.sin(walkCycle)) * 2.5;
+  const stride = Math.sin(walkCycle) * 5.5;
+
   ctx.save();
-  if (!isLocalCoords) {
-    ctx.translate(x, y);
-    ctx.rotate(angle);
-  }
+  ctx.translate(x, y);
 
-  const sway = Math.sin(walkCycle) * 2.5;
-
-  if (!isLocalCoords) {
-    // Sombra
+  if (!isMounted) {
+    // Sombra no chão
     ctx.fillStyle = 'rgba(43, 22, 12, 0.28)';
     ctx.beginPath();
-    ctx.arc(3.5, 6, 16.5, 0, Math.PI * 2);
+    ctx.ellipse(0, 16, 15, 6.5, 0, 0, Math.PI * 2);
     ctx.fill();
+
+    // Pernas (visíveis quando a pé)
+    ctx.strokeStyle = '#2b160c';
+    ctx.lineWidth = 6.5;
+    ctx.lineCap = 'round';
+
+    ctx.beginPath();
+    ctx.moveTo(-4, 5 - bob);
+    ctx.lineTo(-4 - stride, 15);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(4, 5 - bob);
+    ctx.lineTo(4 + stride, 15);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#3b4d6b';
+    ctx.lineWidth = 3.5;
+    ctx.stroke();
   }
 
-  // Ombros / Poncho azul-acinzentado estilo faroeste
+  ctx.scale(dirX, 1);
+
+  // Tronco / Poncho
   ctx.fillStyle = '#3d6180';
   ctx.strokeStyle = '#2b160c';
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 2.8;
   ctx.beginPath();
-  ctx.ellipse(0, sway * 0.4, 11.5, 16.5, 0, 0, Math.PI * 2);
+  ctx.roundRect(-10, -7 - bob, 20, 14, 6);
   ctx.fill();
   ctx.stroke();
 
-  // Detalhe de costura no poncho
-  ctx.strokeStyle = 'rgba(255, 232, 185, 0.35)';
-  ctx.lineWidth = 1.6;
+  // Lenço vermelho
+  ctx.fillStyle = '#db3d30';
   ctx.beginPath();
-  ctx.ellipse(0, sway * 0.4, 8.5, 13, 0, 0, Math.PI * 2);
+  ctx.roundRect(-7, -9 - bob, 14, 5, 2.5);
+  ctx.fill();
   ctx.stroke();
 
-  // Lenço vermelho no pescoço
-  drawOutlinedCircle(5, 0, 7.2, '#db3d30', '#2b160c', 2.2);
-
-  // Aba do chapéu de cowboy
-  drawOutlinedCircle(0, 0, 14, '#c9803e', '#2b160c', 2.8);
-
-  // Copa do chapéu com vinco
-  drawOutlinedCircle(0, 0, 7.8, '#a66326', '#2b160c', 2.2);
-  ctx.strokeStyle = '#4a260c';
-  ctx.lineWidth = 1.6;
+  // Cabeça e rosto (visíveis de frente / 3-4 / lado)
+  const lookDown = facingY >= -0.25;
+  ctx.fillStyle = '#f2be8d';
+  ctx.strokeStyle = '#2b160c';
+  ctx.lineWidth = 2.8;
   ctx.beginPath();
-  ctx.moveTo(-4, 0);
-  ctx.lineTo(4, 0);
+  ctx.arc(0, -14 - bob, 8.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  if (lookDown) {
+    // Olhos expressivos e bigode de faroeste
+    ctx.fillStyle = '#2b160c';
+    ctx.beginPath();
+    ctx.arc(2.5, -14 - bob, 1.7, 0, Math.PI * 2);
+    ctx.arc(7, -14 - bob, 1.7, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#593319';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(2, -10.5 - bob);
+    ctx.quadraticCurveTo(5, -12 - bob, 8, -10.5 - bob);
+    ctx.stroke();
+  }
+
+  // Chapéu de cowboy em perspectiva 2.5D
+  ctx.fillStyle = '#c9803e';
+  ctx.strokeStyle = '#2b160c';
+  ctx.lineWidth = 2.8;
+  ctx.beginPath();
+  ctx.ellipse(0, -20 - bob, 15, 5.5, -0.06, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#a66326';
+  ctx.beginPath();
+  ctx.roundRect(-8, -28 - bob, 16, 9, 5);
+  ctx.fill();
   ctx.stroke();
 
   ctx.restore();
@@ -973,11 +1139,11 @@ function drawMountPrompt() {
 
     ctx.fillStyle = 'rgba(43, 22, 12, 0.88)';
     ctx.beginPath();
-    ctx.roundRect(horse.x - tw / 2, horse.y - 44, tw, 24, 8);
+    ctx.roundRect(horse.x - tw / 2, horse.y - 54, tw, 24, 8);
     ctx.fill();
 
     ctx.fillStyle = '#ffe5b4';
-    ctx.fillText(text, horse.x, horse.y - 28);
+    ctx.fillText(text, horse.x, horse.y - 38);
     ctx.restore();
   }
 }
@@ -988,7 +1154,6 @@ function drawWorldBorderFence() {
   ctx.lineWidth = 6;
   ctx.strokeRect(pad, pad, WORLD.width - pad * 2, WORLD.height - pad * 2);
 
-  // Postes da cerca
   ctx.fillStyle = '#4a240e';
   for (let x = pad; x <= WORLD.width - pad; x += 60) {
     ctx.fillRect(x - 4, pad - 4, 8, 8);
