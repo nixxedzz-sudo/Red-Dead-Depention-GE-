@@ -1,12 +1,22 @@
 // ==========================================
-// RED DEAD DEPENTION - VERSÃO 0.1
+// RED DEAD DEPENTION - VERSÃO 0.2
 // ==========================================
 
 const menuScreen = document.getElementById('menu-screen');
 const gameScreen = document.getElementById('game-screen');
 const playBtn = document.getElementById('play-btn');
-const menuReturnBtn = document.getElementById('menu-return-btn');
+const controlsBtn = document.getElementById('controls-btn');
+const closeControlsBtn = document.getElementById('close-controls-btn');
+const controlsPanel = document.getElementById('controls-panel');
 const statusBadge = document.getElementById('status-badge');
+
+const hpBarFill = document.getElementById('hp-bar-fill');
+const hpText = document.getElementById('hp-text');
+const staminaBarFill = document.getElementById('stamina-bar-fill');
+const staminaText = document.getElementById('stamina-text');
+
+const deathOverlay = document.getElementById('death-overlay');
+const deathBanner = document.getElementById('death-banner');
 
 const menuCanvas = document.getElementById('menu-bg');
 const menuCtx = menuCanvas.getContext('2d');
@@ -14,7 +24,11 @@ const menuCtx = menuCanvas.getContext('2d');
 const canvas = document.getElementById('game-canvas');
 const ctx = canvas.getContext('2d');
 
+const minimapCanvas = document.getElementById('minimap-canvas');
+const minimapCtx = minimapCanvas.getContext('2d');
+
 let currentScreen = 'menu';
+let hasStartedSession = false;
 let lastTime = 0;
 
 // ==========================================
@@ -171,7 +185,6 @@ function createDesertGroundPattern() {
   tctx.fillStyle = grad;
   tctx.fillRect(0, 0, 256, 256);
 
-  // Camadas de sedimento e ondulações de vento
   for (let i = 0; i < 18; i++) {
     const y = (i * 15) % 256;
     tctx.strokeStyle = i % 2 === 0 ? 'rgba(238, 198, 140, 0.13)' : 'rgba(98, 60, 26, 0.14)';
@@ -188,7 +201,6 @@ function createDesertGroundPattern() {
     return (seed - 1) / 2147483646;
   }
 
-  // Grãos de areia, cascalho e manchas minerais
   for (let i = 0; i < 2800; i++) {
     const gx = rand() * 256;
     const gy = rand() * 256;
@@ -204,7 +216,6 @@ function createDesertGroundPattern() {
     tctx.fillRect(gx, gy, sz, sz);
   }
 
-  // Pequenos seixos/pedrinhas espalhadas na textura
   for (let p = 0; p < 24; p++) {
     const px = rand() * 256;
     const py = rand() * 256;
@@ -215,7 +226,6 @@ function createDesertGroundPattern() {
     tctx.fill();
   }
 
-  // Fissuras secas no solo
   tctx.strokeStyle = 'rgba(78, 46, 18, 0.25)';
   tctx.lineWidth = 1.25;
   for (let c = 0; c < 24; c++) {
@@ -237,13 +247,8 @@ function createDesertGroundPattern() {
 const desertPattern = createDesertGroundPattern();
 
 // ==========================================
-// DADOS DO MUNDO (CÂMERA 2.5D INCLINADA)
+// ESTADO DAS ENTIDADES, VIDA, STAMINA E IMERSÃO
 // ==========================================
-const WORLD = {
-  width: 1800,
-  height: 1300
-};
-
 function dirFromVector(vx, vy, prevDir = 'right') {
   if (Math.hypot(vx, vy) < 0.05) return prevDir;
   if (Math.abs(vx) >= Math.abs(vy)) {
@@ -256,7 +261,10 @@ const player = {
   x: 820,
   y: 660,
   radius: 18,
-  speed: 195,
+  walkSpeed: 195,
+  sprintSpeed: 315,
+  wetWalkMultiplier: 0.72,
+  wetSprintMultiplier: 0.78,
   angle: 0,
   facingX: 1,
   facingY: 0,
@@ -264,14 +272,26 @@ const player = {
   mounted: false,
   walkCycle: 0,
   moving: false,
-  wadeOffset: 0
+  sprinting: false,
+  hp: 100,
+  maxHp: 100,
+  stamina: 100,
+  maxStamina: 100,
+  staminaExhausted: false,
+  wasInWater: false,
+  wetTimer: 0,
+  dripAccumulator: 0,
+  dead: false,
+  deathPhase: 'none', // 'banner' | 'blackout' | 'fading'
+  deathTimer: 0
 };
 
 const horse = {
   x: 910,
   y: 675,
   radius: 24,
-  speed: 350,
+  walkSpeed: 240,
+  sprintSpeed: 415,
   angle: Math.PI,
   facingX: -1,
   facingY: 0,
@@ -279,34 +299,11 @@ const horse = {
   whistled: false,
   walkCycle: 0,
   moving: false,
-  wadeOffset: 0
+  sprinting: false,
+  stamina: 120,
+  maxStamina: 120,
+  staminaExhausted: false
 };
-
-// Obstáculos e cenário
-const cabin = { x: 632, y: 452, w: 164, h: 116 };
-const pond = { x: 1240, y: 860, rx: 134, ry: 90 };
-const campfire = { x: 840, y: 555 };
-
-const obstacles = [
-  { type: 'box', x: cabin.x + 8, y: cabin.y + 42, w: cabin.w - 16, h: cabin.h - 40 },
-  { type: 'circle', kind: 'rock', x: 420, y: 380, r: 29, seed: 11 },
-  { type: 'circle', kind: 'rock', x: 1120, y: 410, r: 25, seed: 23 },
-  { type: 'circle', kind: 'rock', x: 1360, y: 650, r: 33, seed: 37 },
-  { type: 'circle', kind: 'rock', x: 520, y: 920, r: 27, seed: 53 },
-  { type: 'circle', kind: 'cactus', x: 350, y: 620, r: 16, seed: 101 },
-  { type: 'circle', kind: 'cactus', x: 560, y: 310, r: 16, seed: 107 },
-  { type: 'circle', kind: 'cactus', x: 1050, y: 290, r: 16, seed: 113 },
-  { type: 'circle', kind: 'cactus', x: 1470, y: 460, r: 16, seed: 127 },
-  { type: 'circle', kind: 'cactus', x: 1490, y: 980, r: 16, seed: 131 },
-  { type: 'circle', kind: 'cactus', x: 760, y: 1020, r: 16, seed: 137 },
-  { type: 'circle', kind: 'cactus', x: 340, y: 1040, r: 16, seed: 149 }
-];
-
-const groundDetails = Array.from({ length: 95 }, (_, i) => ({
-  x: 75 + ((i * 257) % (WORLD.width - 150)),
-  y: 75 + ((i * 193) % (WORLD.height - 150)),
-  type: i % 4 === 0 ? 'pebble' : i % 4 === 1 ? 'sanddot' : 'tuft'
-}));
 
 const fireSparks = Array.from({ length: 12 }, (_, i) => ({
   offset: i * 0.32,
@@ -320,6 +317,8 @@ const chimneySmoke = Array.from({ length: 8 }, (_, i) => ({
 
 const dustParticles = [];
 const waterRipples = [];
+const dripDrops = [];
+const wetSandSpots = [];
 let whistleRipple = null;
 
 function isInPond(x, y) {
@@ -328,17 +327,72 @@ function isInPond(x, y) {
   return dx * dx + dy * dy <= 0.98;
 }
 
+function isNearCampfire(x, y) {
+  return Math.hypot(x - campfire.x, y - (campfire.y + 4)) <= 34;
+}
+
+// ==========================================
+// MENU E CONTROLES (ESC + BOTÃO CONTROLES)
+// ==========================================
+function syncMenuLabels() {
+  playBtn.textContent = hasStartedSession ? 'Continuar' : 'Jogar';
+}
+
+function openMenuScreen() {
+  if (player.dead) return;
+  currentScreen = 'menu';
+  syncMenuLabels();
+  gameScreen.classList.add('hidden');
+  menuScreen.classList.remove('hidden');
+}
+
+function resumeOrStartGame() {
+  if (player.dead) return;
+  hasStartedSession = true;
+  currentScreen = 'game';
+  controlsPanel.classList.add('hidden');
+  menuScreen.classList.add('hidden');
+  gameScreen.classList.remove('hidden');
+  updateHudStatus();
+  updateVitalsHud();
+}
+
+playBtn.addEventListener('click', resumeOrStartGame);
+
+controlsBtn.addEventListener('click', () => {
+  controlsPanel.classList.toggle('hidden');
+});
+
+closeControlsBtn.addEventListener('click', () => {
+  controlsPanel.classList.add('hidden');
+});
+
 // ==========================================
 // CONTROLES (TECLADO E TOUCH)
 // ==========================================
 const keys = {};
 const joyInput = { x: 0, y: 0 };
+let touchSprintHeld = false;
 
 window.addEventListener('keydown', (e) => {
   const key = e.key.toLowerCase();
   keys[key] = true;
 
-  if (currentScreen !== 'game') return;
+  if (e.code === 'Escape') {
+    if (player.dead) return;
+    if (currentScreen === 'game') {
+      openMenuScreen();
+    } else if (currentScreen === 'menu' && hasStartedSession) {
+      if (!controlsPanel.classList.contains('hidden')) {
+        controlsPanel.classList.add('hidden');
+      } else {
+        resumeOrStartGame();
+      }
+    }
+    return;
+  }
+
+  if (currentScreen !== 'game' || player.dead) return;
 
   if (e.code === 'Space' || key === 'e') {
     e.preventDefault();
@@ -393,18 +447,36 @@ function updateJoystick(touch) {
   joyInput.y = dy / maxDist;
 }
 
+const btnSprint = document.getElementById('btn-sprint');
+btnSprint.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  touchSprintHeld = true;
+}, { passive: false });
+btnSprint.addEventListener('touchend', () => {
+  touchSprintHeld = false;
+});
+btnSprint.addEventListener('mousedown', () => {
+  touchSprintHeld = true;
+});
+window.addEventListener('mouseup', () => {
+  touchSprintHeld = false;
+});
+
 document.getElementById('btn-mount').addEventListener('click', toggleMount);
 document.getElementById('btn-whistle').addEventListener('click', whistleHorse);
 
 // ==========================================
-// MECÂNICAS PRINCIPAIS (V0.1)
+// MECÂNICAS PRINCIPAIS (V0.2)
 // ==========================================
 function toggleMount() {
+  if (player.dead) return;
   if (player.mounted) {
     player.mounted = false;
     const sideAngle = horse.angle - Math.PI / 2;
     player.x = horse.x + Math.cos(sideAngle) * 38;
     player.y = horse.y + Math.sin(sideAngle) * 38;
+    resolveObstacles(player);
+    resolveWorldBounds(player);
     player.angle = horse.angle;
     player.facingX = Math.cos(player.angle);
     player.facingY = Math.sin(player.angle);
@@ -427,6 +499,7 @@ function toggleMount() {
 }
 
 function whistleHorse() {
+  if (player.dead) return;
   whistleRipple = { x: player.x, y: player.y + 8, r: 10, alpha: 1 };
   if (!player.mounted) {
     horse.whistled = true;
@@ -438,13 +511,93 @@ function updateHudStatus() {
     statusBadge.textContent = '🐎 Montado no Cavalo';
     document.getElementById('btn-mount').textContent = 'Desmontar';
   } else {
-    statusBadge.textContent = '🤠 A pé';
+    const wetTag = player.wetTimer > 0 ? ' • Roupa Molhada' : '';
+    statusBadge.textContent = `🤠 A pé${wetTag}`;
     document.getElementById('btn-mount').textContent = 'Montar';
   }
 }
 
+function updateVitalsHud() {
+  const hpPct = Math.max(0, Math.min(100, (player.hp / player.maxHp) * 100));
+  hpBarFill.style.width = `${hpPct}%`;
+  hpText.textContent = `${Math.ceil(player.hp)}`;
+
+  if (player.mounted) {
+    const hStamPct = Math.max(0, Math.min(100, (horse.stamina / horse.maxStamina) * 100));
+    staminaBarFill.style.width = `${hStamPct}%`;
+    staminaText.textContent = `${Math.round(hStamPct)}`;
+  } else {
+    const pStamPct = Math.max(0, Math.min(100, (player.stamina / player.maxStamina) * 100));
+    staminaBarFill.style.width = `${pStamPct}%`;
+    staminaText.textContent = `${Math.round(pStamPct)}`;
+  }
+}
+
+function triggerPlayerDeath() {
+  if (player.dead) return;
+  player.dead = true;
+  player.mounted = false;
+  player.moving = false;
+  player.sprinting = false;
+  player.hp = 0;
+  player.deathPhase = 'banner';
+  player.deathTimer = 0;
+  updateVitalsHud();
+  updateHudStatus();
+
+  deathOverlay.classList.remove('hidden');
+  requestAnimationFrame(() => {
+    deathOverlay.classList.add('visible');
+    setTimeout(() => {
+      deathBanner.classList.add('show');
+    }, 180);
+  });
+}
+
+function updateDeathSequence(dt) {
+  player.deathTimer += dt;
+
+  // 0.0s -> 1.2s: "MORTO" aparece enquanto personagem fica no chão
+  // 1.2s -> 5.0s: tela preta por ~3.8 segundos
+  // 5.0s -> 5.8s: fade out da tela preta e renascimento na porta da casinha marrom
+  if (player.deathPhase === 'banner' && player.deathTimer >= 1.2) {
+    player.deathPhase = 'blackout';
+  } else if (player.deathPhase === 'blackout' && player.deathTimer >= 5.0) {
+    // Respawn na frente da porta da casinha marrom
+    player.x = playerCabin.doorX;
+    player.y = playerCabin.doorY + 14;
+    player.hp = player.maxHp;
+    player.stamina = player.maxStamina;
+    player.staminaExhausted = false;
+    player.wetTimer = 0;
+    player.wasInWater = false;
+    player.dir = 'down';
+    player.walkCycle = 0;
+
+    horse.x = playerCabin.doorX + 68;
+    horse.y = playerCabin.doorY + 22;
+    horse.stamina = horse.maxStamina;
+    horse.staminaExhausted = false;
+    horse.whistled = false;
+    horse.moving = false;
+    horse.dir = 'left';
+
+    updateVitalsHud();
+    updateHudStatus();
+
+    deathBanner.classList.remove('show');
+    deathOverlay.classList.remove('visible');
+    player.deathPhase = 'fading';
+  } else if (player.deathPhase === 'fading' && player.deathTimer >= 5.8) {
+    deathOverlay.classList.add('hidden');
+    player.dead = false;
+    player.deathPhase = 'none';
+    player.deathTimer = 0;
+  }
+}
+
 // ==========================================
-// FÍSICA E COLISÕES SIMPLES
+// FÍSICA E COLISÕES
 // ==========================================
 function resolveWorldBounds(entity) {
   const margin = 52;
@@ -483,11 +636,11 @@ function spawnDustOrSplash(x, y, footYOffset, heavy = false) {
   const fy = y + footYOffset;
   if (isInPond(x, fy)) {
     waterRipples.push({
-      x: x + (Math.random() - 0.5) * 10,
+      x: x + (Math.random() - 0.5) * 12,
       y: fy,
-      r: heavy ? 5 : 3.5,
-      maxR: heavy ? 28 : 20,
-      alpha: 0.75
+      r: heavy ? 4 : 2.5,
+      maxR: heavy ? 24 : 16,
+      alpha: 0.65
     });
   } else {
     dustParticles.push({
@@ -503,6 +656,12 @@ function spawnDustOrSplash(x, y, footYOffset, heavy = false) {
 // UPDATE DO JOGO
 // ==========================================
 function updateGame(dt) {
+  if (player.dead) {
+    updateDeathSequence(dt);
+    updateParticlesAndSpots(dt);
+    return;
+  }
+
   let moveX = joyInput.x;
   let moveY = joyInput.y;
 
@@ -517,29 +676,50 @@ function updateGame(dt) {
     moveY /= len;
   }
 
+  const wantsSprint = Boolean(keys['shift'] || touchSprintHeld) && len > 0.05;
+
   if (player.mounted) {
     horse.moving = len > 0.05;
     player.moving = horse.moving;
 
+    if (wantsSprint && !horse.staminaExhausted && horse.stamina > 0) {
+      horse.sprinting = true;
+      // Cavalo gasta stamina de forma mais demorada
+      horse.stamina = Math.max(0, horse.stamina - 16 * dt);
+      if (horse.stamina <= 0) {
+        horse.staminaExhausted = true;
+        horse.sprinting = false;
+      }
+    } else {
+      horse.sprinting = false;
+      const regenRate = horse.moving ? 8 : 18;
+      horse.stamina = Math.min(horse.maxStamina, horse.stamina + regenRate * dt);
+      if (horse.staminaExhausted && horse.stamina >= horse.maxStamina * 0.28) {
+        horse.staminaExhausted = false;
+      }
+    }
+
+    player.sprinting = horse.sprinting;
+
+    const currentHorseSpeed = horse.sprinting ? horse.sprintSpeed : horse.walkSpeed;
+
     if (horse.moving) {
-      horse.x += moveX * horse.speed * dt;
-      horse.y += moveY * horse.speed * dt;
+      horse.x += moveX * currentHorseSpeed * dt;
+      horse.y += moveY * currentHorseSpeed * dt;
       horse.angle = Math.atan2(moveY, moveX);
       horse.facingX = moveX;
       horse.facingY = moveY;
       horse.dir = dirFromVector(moveX, moveY, horse.dir);
-      horse.walkCycle += dt * 15;
-      if (Math.random() < 0.48) spawnDustOrSplash(horse.x, horse.y, 12, true);
+      horse.walkCycle += dt * (horse.sprinting ? 21 : 12.5);
+      if (Math.random() < (horse.sprinting ? 0.6 : 0.35)) {
+        spawnDustOrSplash(horse.x, horse.y, 12, horse.sprinting);
+      }
     } else {
       horse.walkCycle = 0;
     }
 
     resolveObstacles(horse);
     resolveWorldBounds(horse);
-
-    // Descer suavemente quando o cavalo entra na água rasa (sem afundar)
-    const horseTargetWade = isInPond(horse.x, horse.y + 10) ? 7 : 0;
-    horse.wadeOffset += (horseTargetWade - horse.wadeOffset) * Math.min(1, dt * 10);
 
     player.x = horse.x;
     player.y = horse.y;
@@ -548,19 +728,42 @@ function updateGame(dt) {
     player.facingY = horse.facingY;
     player.dir = horse.dir;
     player.walkCycle = horse.walkCycle;
-    player.wadeOffset = horse.wadeOffset;
   } else {
     player.moving = len > 0.05;
 
+    if (wantsSprint && !player.staminaExhausted && player.stamina > 0) {
+      player.sprinting = true;
+      player.stamina = Math.max(0, player.stamina - 28 * dt);
+      if (player.stamina <= 0) {
+        player.staminaExhausted = true;
+        player.sprinting = false;
+      }
+    } else {
+      player.sprinting = false;
+      const regenRate = player.moving ? 11 : 24;
+      player.stamina = Math.min(player.maxStamina, player.stamina + regenRate * dt);
+      if (player.staminaExhausted && player.stamina >= player.maxStamina * 0.25) {
+        player.staminaExhausted = false;
+      }
+    }
+
+    const wetMult = player.wetTimer > 0
+      ? (player.sprinting ? player.wetSprintMultiplier : player.wetWalkMultiplier)
+      : 1;
+    const baseSpeed = player.sprinting ? player.sprintSpeed : player.walkSpeed;
+    const currentSpeed = baseSpeed * wetMult;
+
     if (player.moving) {
-      player.x += moveX * player.speed * dt;
-      player.y += moveY * player.speed * dt;
+      player.x += moveX * currentSpeed * dt;
+      player.y += moveY * currentSpeed * dt;
       player.angle = Math.atan2(moveY, moveX);
       player.facingX = moveX;
       player.facingY = moveY;
       player.dir = dirFromVector(moveX, moveY, player.dir);
-      player.walkCycle += dt * 12;
-      if (Math.random() < 0.28) spawnDustOrSplash(player.x, player.y, 14, false);
+      player.walkCycle += dt * (player.sprinting ? 17.5 : 11.5) * wetMult;
+      if (Math.random() < 0.28) {
+        spawnDustOrSplash(player.x, player.y, 14, player.sprinting);
+      }
     } else {
       player.walkCycle = 0;
     }
@@ -568,10 +771,34 @@ function updateGame(dt) {
     resolveObstacles(player);
     resolveWorldBounds(player);
 
-    // Descer suavemente quando o personagem entra na água rasa (sem afundar)
-    const playerTargetWade = isInPond(player.x, player.y + 12) ? 6.5 : 0;
-    player.wadeOffset += (playerTargetWade - player.wadeOffset) * Math.min(1, dt * 10);
+    // Detectar entrada e saída da água a pé (sem cavalo)
+    const inWaterNow = isInPond(player.x, player.y + 12);
+    if (inWaterNow) {
+      player.wasInWater = true;
+      player.wetTimer = 5.5; // molhado e pingando por ~5.5s ao sair
+    } else if (player.wasInWater) {
+      player.wasInWater = false;
+      player.wetTimer = 5.5;
+    }
 
+    if (player.wetTimer > 0) {
+      player.wetTimer = Math.max(0, player.wetTimer - dt);
+      player.dripAccumulator += dt;
+      if (player.dripAccumulator >= 0.26) {
+        player.dripAccumulator = 0;
+        const dropSize = 2.6 + Math.random() * 2.8;
+        dripDrops.push({
+          x: player.x + (Math.random() - 0.5) * 14,
+          y: player.y - 2 + Math.random() * 6,
+          groundY: player.y + 14 + (Math.random() - 0.5) * 4,
+          vy: 75 + Math.random() * 35,
+          size: dropSize,
+          landed: false
+        });
+      }
+    }
+
+    // Assobio e chamada do cavalo
     if (horse.whistled) {
       const dx = player.x - horse.x;
       const dy = player.y - horse.y;
@@ -581,14 +808,15 @@ function updateGame(dt) {
         horse.moving = true;
         const nx = dx / dist;
         const ny = dy / dist;
-        horse.x += nx * (horse.speed * 0.85) * dt;
-        horse.y += ny * (horse.speed * 0.85) * dt;
+        const callSpeed = horse.walkSpeed * 1.25;
+        horse.x += nx * callSpeed * dt;
+        horse.y += ny * callSpeed * dt;
         horse.angle = Math.atan2(dy, dx);
         horse.facingX = nx;
         horse.facingY = ny;
         horse.dir = dirFromVector(nx, ny, horse.dir);
-        horse.walkCycle += dt * 14;
-        if (Math.random() < 0.38) spawnDustOrSplash(horse.x, horse.y, 12, true);
+        horse.walkCycle += dt * 15;
+        if (Math.random() < 0.35) spawnDustOrSplash(horse.x, horse.y, 12, true);
         resolveObstacles(horse);
       } else {
         horse.whistled = false;
@@ -597,13 +825,31 @@ function updateGame(dt) {
       }
     } else {
       horse.moving = false;
+      horse.sprinting = false;
       horse.walkCycle = 0;
+      horse.stamina = Math.min(horse.maxStamina, horse.stamina + 18 * dt);
+      if (horse.staminaExhausted && horse.stamina >= horse.maxStamina * 0.28) {
+        horse.staminaExhausted = false;
+      }
     }
-
-    const horseTargetWade = isInPond(horse.x, horse.y + 10) ? 7 : 0;
-    horse.wadeOffset += (horseTargetWade - horse.wadeOffset) * Math.min(1, dt * 10);
   }
 
+  // Dano por queimar na fogueira
+  const checkX = player.mounted ? horse.x : player.x;
+  const checkY = player.mounted ? horse.y : player.y;
+  if (isNearCampfire(checkX, checkY)) {
+    player.hp = Math.max(0, player.hp - 24 * dt);
+    if (player.hp <= 0) {
+      triggerPlayerDeath();
+    }
+  }
+
+  updateHudStatus();
+  updateVitalsHud();
+  updateParticlesAndSpots(dt);
+}
+
+function updateParticlesAndSpots(dt) {
   for (let i = dustParticles.length - 1; i >= 0; i--) {
     const p = dustParticles[i];
     p.r += dt * 10;
@@ -613,9 +859,35 @@ function updateGame(dt) {
 
   for (let i = waterRipples.length - 1; i >= 0; i--) {
     const rw = waterRipples[i];
-    rw.r += dt * 28;
-    rw.alpha -= dt * 1.25;
+    rw.r += dt * 24;
+    rw.alpha -= dt * 1.3;
     if (rw.alpha <= 0 || rw.r >= rw.maxR) waterRipples.splice(i, 1);
+  }
+
+  for (let i = dripDrops.length - 1; i >= 0; i--) {
+    const d = dripDrops[i];
+    d.y += d.vy * dt;
+    if (d.y >= d.groundY) {
+      if (!isInPond(d.x, d.groundY)) {
+        wetSandSpots.push({
+          x: d.x,
+          y: d.groundY,
+          rx: d.size * 1.85,
+          ry: d.size * 0.95,
+          life: 6.5,
+          maxLife: 6.5
+        });
+      }
+      dripDrops.splice(i, 1);
+    }
+  }
+
+  for (let i = wetSandSpots.length - 1; i >= 0; i--) {
+    const spot = wetSandSpots[i];
+    spot.life -= dt;
+    if (spot.life <= 0) {
+      wetSandSpots.splice(i, 1);
+    }
   }
 
   if (whistleRipple) {
@@ -626,7 +898,7 @@ function updateGame(dt) {
 }
 
 // ==========================================
-// RENDERIZAÇÃO 2.5D CARTUNESCA E REALISTA
+// RENDERIZAÇÃO 2.5D
 // ==========================================
 function drawOutlinedCircle(x, y, r, fill, stroke = '#2b160c', lineWidth = 3) {
   ctx.fillStyle = fill;
@@ -642,14 +914,17 @@ function drawGame(time) {
   const w = canvas.width;
   const h = canvas.height;
 
-  const camX = Math.max(0, Math.min(WORLD.width - w, player.x - w / 2));
-  const camY = Math.max(0, Math.min(WORLD.height - h, player.y - h / 2));
+  const focusX = player.mounted ? horse.x : player.x;
+  const focusY = player.mounted ? horse.y : player.y;
+
+  const camX = Math.max(0, Math.min(WORLD.width - w, focusX - w / 2));
+  const camY = Math.max(0, Math.min(WORLD.height - h, focusY - h / 2));
 
   ctx.clearRect(0, 0, w, h);
   ctx.save();
   ctx.translate(-camX, -camY);
 
-  // 1. Solo do deserto com textura procedural detalhada
+  // 1. Solo do deserto
   ctx.fillStyle = desertPattern || '#c28e52';
   ctx.fillRect(0, 0, WORLD.width, WORLD.height);
 
@@ -657,53 +932,32 @@ function drawGame(time) {
   ctx.beginPath();
   ctx.ellipse(540, 560, 360, 230, 0.2, 0, Math.PI * 2);
   ctx.ellipse(1260, 820, 330, 240, -0.15, 0, Math.PI * 2);
+  ctx.ellipse(1850, 950, 390, 250, 0.12, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.fillStyle = 'rgba(238, 200, 144, 0.14)';
   ctx.beginPath();
   ctx.ellipse(980, 360, 270, 145, -0.1, 0, Math.PI * 2);
   ctx.ellipse(420, 960, 250, 155, 0.25, 0, Math.PI * 2);
+  ctx.ellipse(1620, 1280, 290, 170, -0.2, 0, Math.PI * 2);
   ctx.fill();
 
-  // 2. Estrada de terra batida
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
+  // 2. Estrada de terra batida realista
+  drawRealisticDirtRoad();
 
-  ctx.strokeStyle = 'rgba(84, 50, 20, 0.42)';
-  ctx.lineWidth = 78;
-  ctx.beginPath();
-  ctx.moveTo(140, 720);
-  ctx.quadraticCurveTo(540, 680, 840, 660);
-  ctx.quadraticCurveTo(1140, 640, 1650, 520);
-  ctx.stroke();
-
-  ctx.strokeStyle = '#9c6832';
-  ctx.lineWidth = 68;
-  ctx.stroke();
-
-  ctx.strokeStyle = '#b57d42';
-  ctx.lineWidth = 48;
-  ctx.stroke();
-
-  ctx.strokeStyle = 'rgba(110, 68, 30, 0.34)';
-  ctx.lineWidth = 8;
-  ctx.setLineDash([16, 18]);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  // 3. Detalhes do chão
+  // 3. Detalhes variados do chão
   groundDetails.forEach((d, idx) => {
     if (d.type === 'pebble') {
       ctx.fillStyle = '#754a22';
       ctx.beginPath();
-      ctx.ellipse(d.x, d.y, 5, 3.2, (idx % 5) * 0.4, 0, Math.PI * 2);
+      ctx.ellipse(d.x, d.y, 5, 3.2, d.rot, 0, Math.PI * 2);
       ctx.fill();
     } else if (d.type === 'sanddot') {
       ctx.fillStyle = 'rgba(72, 44, 18, 0.34)';
       ctx.beginPath();
       ctx.arc(d.x, d.y, 2.2, 0, Math.PI * 2);
       ctx.fill();
-    } else {
+    } else if (d.type === 'tuft') {
       const sway = Math.sin(time * 0.002 + idx) * 1.5;
       ctx.strokeStyle = '#7d6630';
       ctx.lineWidth = 2.4;
@@ -715,13 +969,44 @@ function drawGame(time) {
       ctx.moveTo(d.x, d.y);
       ctx.lineTo(d.x + 5 + sway, d.y - 7);
       ctx.stroke();
+    } else if (d.type === 'bone') {
+      ctx.save();
+      ctx.translate(d.x, d.y);
+      ctx.rotate(d.rot);
+      ctx.fillStyle = 'rgba(229, 214, 184, 0.52)';
+      ctx.beginPath();
+      ctx.roundRect(-5, -1.5, 10, 3, 1.5);
+      ctx.arc(-5, -1.5, 2, 0, Math.PI * 2);
+      ctx.arc(-5, 1.5, 2, 0, Math.PI * 2);
+      ctx.arc(5, -1.5, 2, 0, Math.PI * 2);
+      ctx.arc(5, 1.5, 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else if (d.type === 'crack') {
+      ctx.strokeStyle = 'rgba(76, 44, 18, 0.32)';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(d.x - 7, d.y - 2);
+      ctx.lineTo(d.x - 1, d.y + 1);
+      ctx.lineTo(d.x + 6, d.y - 3);
+      ctx.stroke();
     }
   });
 
-  // 4. Lago/Água realista
+  // 4. Manchas de areia molhada que vão secando
+  wetSandSpots.forEach((spot) => {
+    const ratio = spot.life / spot.maxLife;
+    const alpha = Math.min(0.58, ratio * 0.62);
+    ctx.fillStyle = `rgba(74, 46, 22, ${alpha})`;
+    ctx.beginPath();
+    ctx.ellipse(spot.x, spot.y, spot.rx * (0.85 + ratio * 0.15), spot.ry * (0.85 + ratio * 0.15), 0, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // 5. Lago/Água realista com ondas e movimento contínuo
   drawRealisticPond(time);
 
-  // 5. Poeira e marolas na água
+  // 6. Poeira, ondulações na água e pingos caindo
   dustParticles.forEach((p) => {
     ctx.fillStyle = `rgba(222, 186, 134, ${p.alpha})`;
     ctx.beginPath();
@@ -731,13 +1016,19 @@ function drawGame(time) {
 
   waterRipples.forEach((rw) => {
     ctx.strokeStyle = `rgba(225, 250, 255, ${rw.alpha})`;
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.ellipse(rw.x, rw.y, rw.r * 1.25, rw.r * 0.65, 0, 0, Math.PI * 2);
     ctx.stroke();
   });
 
-  // 6. Onda visual do assobio
+  dripDrops.forEach((d) => {
+    ctx.fillStyle = 'rgba(175, 238, 248, 0.88)';
+    ctx.beginPath();
+    ctx.ellipse(d.x, d.y, d.size * 0.62, d.size, 0, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
   if (whistleRipple) {
     ctx.strokeStyle = `rgba(255, 248, 220, ${whistleRipple.alpha})`;
     ctx.lineWidth = 3;
@@ -749,9 +1040,11 @@ function drawGame(time) {
   // 7. Entidades ordenadas por profundidade (Y-sort 2.5D)
   const renderables = [];
 
-  renderables.push({
-    sortY: cabin.y + cabin.h,
-    draw: () => drawWesternCabin(time)
+  allCabins.forEach((cab) => {
+    renderables.push({
+      sortY: cab.y + cab.h,
+      draw: () => drawWesternCabin(cab, time)
+    });
   });
 
   renderables.push({
@@ -762,13 +1055,13 @@ function drawGame(time) {
   obstacles.forEach((obs) => {
     if (obs.kind === 'rock') {
       renderables.push({
-        sortY: obs.y + obs.r * 0.6,
-        draw: () => drawAngularRock(obs.x, obs.y, obs.r, obs.seed)
+        sortY: obs.y + obs.r * 0.65,
+        draw: () => drawDiverseRock(obs.x, obs.y, obs.r, obs.variant, obs.seed)
       });
     } else if (obs.kind === 'cactus') {
       renderables.push({
         sortY: obs.y + obs.r * 0.85,
-        draw: () => drawTexturedCactus(obs.x, obs.y, obs.r, obs.seed)
+        draw: () => drawDiverseCactus(obs.x, obs.y, obs.r, obs.variant, obs.seed, time)
       });
     }
   });
@@ -782,15 +1075,8 @@ function drawGame(time) {
     renderables.push({
       sortY: player.y + 16,
       draw: () => {
-        drawPlayer25D(
-          player.x,
-          player.y + player.wadeOffset,
-          player.dir,
-          player.walkCycle,
-          player.moving,
-          false
-        );
-        drawMountPrompt();
+        drawPlayer25D(player.x, player.y, player.dir, player.walkCycle, player.moving, false);
+        if (!player.dead) drawMountPrompt();
       }
     });
   }
@@ -802,97 +1088,164 @@ function drawGame(time) {
   drawWorldBorderFence();
 
   ctx.restore();
+
+  // 9. Atualizar minimapa redondo
+  drawMinimap();
+}
+
+function traceRoadPath() {
+  ctx.beginPath();
+  ctx.moveTo(110, 740);
+  ctx.bezierCurveTo(560, 690, 960, 640, 1420, 560);
+  ctx.bezierCurveTo(1820, 490, 2120, 530, 2320, 480);
+}
+
+function drawRealisticDirtRoad() {
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Borda de terra solta e cascalho
+  ctx.strokeStyle = 'rgba(74, 43, 16, 0.45)';
+  ctx.lineWidth = 82;
+  traceRoadPath();
+  ctx.stroke();
+
+  // Faixa de terra compactada
+  ctx.strokeStyle = '#96612d';
+  ctx.lineWidth = 70;
+  traceRoadPath();
+  ctx.stroke();
+
+  // Centro batido da estrada
+  ctx.strokeStyle = '#b37a3e';
+  ctx.lineWidth = 48;
+  traceRoadPath();
+  ctx.stroke();
+
+  // Sulcos paralelos de carroças e cavalos
+  ctx.save();
+  ctx.translate(0, -10);
+  ctx.strokeStyle = 'rgba(89, 53, 21, 0.36)';
+  ctx.lineWidth = 5;
+  ctx.setLineDash([22, 14]);
+  traceRoadPath();
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.save();
+  ctx.translate(0, 10);
+  ctx.strokeStyle = 'rgba(89, 53, 21, 0.36)';
+  ctx.lineWidth = 5;
+  ctx.setLineDash([18, 16]);
+  traceRoadPath();
+  ctx.stroke();
+  ctx.restore();
 }
 
 function drawRealisticPond(time) {
   // Margem úmida escurecida na areia
-  ctx.fillStyle = 'rgba(84, 55, 28, 0.56)';
+  ctx.fillStyle = 'rgba(78, 50, 25, 0.58)';
   ctx.beginPath();
-  ctx.ellipse(pond.x, pond.y + 2, pond.rx + 20, pond.ry + 14, 0, 0, Math.PI * 2);
+  ctx.ellipse(pond.x, pond.y + 2, pond.rx + 22, pond.ry + 15, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Faixa de limo/vegetação rasa na borda
-  ctx.fillStyle = 'rgba(72, 98, 44, 0.52)';
+  // Vegetação rasa na borda
+  ctx.fillStyle = 'rgba(68, 96, 42, 0.55)';
   ctx.beginPath();
-  ctx.ellipse(pond.x - 3, pond.y + 4, pond.rx + 9, pond.ry + 6, 0.03, 0, Math.PI * 2);
+  ctx.ellipse(pond.x - 3, pond.y + 4, pond.rx + 10, pond.ry + 7, 0.03, 0, Math.PI * 2);
   ctx.fill();
 
-  // Gradiente natural de profundidade (água mais escura no centro, clara e translúcida nas bordas)
+  // Corpo da água com profundidade e cor natural
   const waterGrad = ctx.createRadialGradient(
-    pond.x - 16,
-    pond.y - 12,
-    10,
+    pond.x - 20,
+    pond.y - 16,
+    12,
     pond.x,
     pond.y,
     pond.rx
   );
-  waterGrad.addColorStop(0, '#266878');
-  waterGrad.addColorStop(0.5, '#358594');
-  waterGrad.addColorStop(0.82, '#53a6b0');
-  waterGrad.addColorStop(1, '#79bfbe');
+  waterGrad.addColorStop(0, '#225e6e');
+  waterGrad.addColorStop(0.48, '#2f7c8c');
+  waterGrad.addColorStop(0.82, '#4c9da8');
+  waterGrad.addColorStop(1, '#76bdbb');
 
   ctx.fillStyle = waterGrad;
-  ctx.strokeStyle = '#254247';
-  ctx.lineWidth = 2.6;
+  ctx.strokeStyle = '#223d42';
+  ctx.lineWidth = 2.8;
   ctx.beginPath();
   ctx.ellipse(pond.x, pond.y, pond.rx, pond.ry, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
-  // Ondulações e reflexos suaves na superfície
   ctx.save();
   ctx.beginPath();
   ctx.ellipse(pond.x, pond.y, pond.rx - 4, pond.ry - 4, 0, 0, Math.PI * 2);
   ctx.clip();
 
-  for (let i = 0; i < 7; i++) {
-    const waveShift = Math.sin(time * 0.0018 + i * 1.25) * 8;
-    const wy = pond.y - 48 + i * 16;
-    const wx = pond.x - 58 + ((i * 21) % 82) + waveShift;
-    ctx.strokeStyle = 'rgba(222, 250, 252, 0.24)';
-    ctx.lineWidth = 1.9;
+  // Ondas suaves e brilho de movimento contínuo
+  for (let i = 0; i < 9; i++) {
+    const flow = ((time * 0.015 + i * 27) % 140) - 70;
+    const wy = pond.y - 54 + i * 14;
+    const wx = pond.x + flow * 0.55;
+    const waveY = Math.sin(time * 0.0024 + i * 1.1) * 3;
+    ctx.strokeStyle = 'rgba(218, 250, 252, 0.25)';
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.moveTo(wx - 24, wy);
-    ctx.quadraticCurveTo(wx, wy - 3.5 + waveShift * 0.25, wx + 24, wy);
+    ctx.moveTo(wx - 28, wy + waveY);
+    ctx.quadraticCurveTo(wx, wy - 4 + waveY, wx + 28, wy + waveY);
     ctx.stroke();
   }
 
-  // Brilho difuso do céu na água
-  ctx.fillStyle = 'rgba(232, 252, 255, 0.14)';
-  ctx.beginPath();
-  ctx.ellipse(pond.x - 30, pond.y - 28, 46, 15, -0.18, 0, Math.PI * 2);
-  ctx.fill();
+  // Caústicas / reflexos suaves no fundo raso
+  for (let c = 0; c < 5; c++) {
+    const cx = pond.x - 55 + c * 28 + Math.sin(time * 0.0016 + c) * 6;
+    const cy = pond.y - 12 + Math.cos(time * 0.002 + c * 1.7) * 14;
+    ctx.strokeStyle = 'rgba(155, 232, 232, 0.16)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 18, 6, 0.15, 0, Math.PI * 2);
+    ctx.stroke();
+  }
 
-  // Se houver alguém dentro da água, desenha um anel sutil ao redor dos pés/cascos
-  const entities = [
-    { x: player.x, y: player.y + 12, active: !player.mounted },
-    { x: horse.x, y: horse.y + 10, active: true }
+  // Textura realista embaixo do personagem / cavalo ao andar na água
+  const submergers = [
+    { x: player.x, y: player.y + 12, rx: 19, ry: 7.5, active: !player.mounted && !player.dead },
+    { x: horse.x, y: horse.y + 11, rx: 28, ry: 9.5, active: true }
   ];
-  entities.forEach((ent) => {
-    if (ent.active && isInPond(ent.x, ent.y)) {
-      const pulse = Math.sin(time * 0.008) * 2.5;
-      ctx.strokeStyle = 'rgba(228, 252, 255, 0.45)';
-      ctx.lineWidth = 2;
+
+  submergers.forEach((sub) => {
+    if (sub.active && isInPond(sub.x, sub.y)) {
+      // Sombra/escurecimento submerso sob o personagem/cavalo
+      ctx.fillStyle = 'rgba(18, 56, 66, 0.42)';
       ctx.beginPath();
-      ctx.ellipse(ent.x, ent.y, 18 + pulse, 8 + pulse * 0.45, 0, 0, Math.PI * 2);
-      ctx.stroke();
+      ctx.ellipse(sub.x, sub.y + 1, sub.rx, sub.ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Espuma e ondulações concêntricas animadas ao redor da imersão
+      for (let ring = 0; ring < 2; ring++) {
+        const phase = ((time * 0.0022 + ring * 0.5) % 1);
+        const expand = phase * 9;
+        const alpha = (1 - phase) * 0.48;
+        ctx.strokeStyle = `rgba(225, 252, 255, ${alpha})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(sub.x, sub.y, sub.rx * 0.72 + expand, sub.ry * 0.65 + expand * 0.4, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
     }
   });
 
   ctx.restore();
 }
 
-// Casa base do Velho Oeste com varanda, madeira envelhecida, telhado e chaminé realista
-function drawWesternCabin(time) {
-  const { x, y, w, h } = cabin;
+function drawWesternCabin(cab, time) {
+  const { x, y, w, h } = cab;
 
-  // Sombra projetada no chão
   ctx.fillStyle = 'rgba(38, 18, 9, 0.3)';
   ctx.beginPath();
   ctx.roundRect(x + 12, y + 18, w, h - 4, 10);
   ctx.fill();
 
-  // Varanda frontal de madeira com degraus
   const porchY = y + h - 8;
   ctx.fillStyle = '#5c3118';
   ctx.strokeStyle = '#2b160c';
@@ -902,7 +1255,6 @@ function drawWesternCabin(time) {
   ctx.fill();
   ctx.stroke();
 
-  // Ripas da varanda
   ctx.strokeStyle = '#3d1f0e';
   ctx.lineWidth = 1.4;
   for (let px = x + 22; px < x + w - 18; px += 12) {
@@ -912,12 +1264,11 @@ function drawWesternCabin(time) {
     ctx.stroke();
   }
 
-  // Parede principal em madeira de Velho Oeste
   const wallY = y + 44;
   const wallH = h - 46;
   const wallGrad = ctx.createLinearGradient(x, wallY, x, wallY + wallH);
-  wallGrad.addColorStop(0, '#9e6234');
-  wallGrad.addColorStop(1, '#7a4620');
+  wallGrad.addColorStop(0, cab.wallTop);
+  wallGrad.addColorStop(1, cab.wallBot);
   ctx.fillStyle = wallGrad;
   ctx.strokeStyle = '#2b160c';
   ctx.lineWidth = 3.2;
@@ -926,8 +1277,7 @@ function drawWesternCabin(time) {
   ctx.fill();
   ctx.stroke();
 
-  // Tábuas horizontais/verticais da parede
-  ctx.strokeStyle = 'rgba(43, 22, 12, 0.45)';
+  ctx.strokeStyle = 'rgba(43, 22, 12, 0.42)';
   ctx.lineWidth = 1.5;
   for (let wx = x + 22; wx < x + w - 16; wx += 14) {
     ctx.beginPath();
@@ -936,13 +1286,12 @@ function drawWesternCabin(time) {
     ctx.stroke();
   }
 
-  // Porta de madeira reforçada com moldura
   const doorW = 28;
   const doorH = 36;
   const doorX = x + w / 2 - doorW / 2;
   const doorY = wallY + wallH - doorH;
 
-  ctx.fillStyle = '#4f2812';
+  ctx.fillStyle = cab.trim;
   ctx.strokeStyle = '#2b160c';
   ctx.lineWidth = 2.6;
   ctx.beginPath();
@@ -956,7 +1305,6 @@ function drawWesternCabin(time) {
   ctx.fill();
   ctx.stroke();
 
-  // Detalhes de tábuas da porta e maçaneta de latão
   ctx.strokeStyle = '#3b1d0d';
   ctx.lineWidth = 1.4;
   ctx.beginPath();
@@ -969,14 +1317,13 @@ function drawWesternCabin(time) {
   ctx.arc(doorX + doorW - 6, doorY + 21, 2.4, 0, Math.PI * 2);
   ctx.fill();
 
-  // Janelas com caixilho de madeira e vidro amarelado suave
   const winPositions = [x + 24, x + w - 46];
   winPositions.forEach((winX) => {
     const winY = wallY + 9;
     const winW = 22;
     const winH = 18;
 
-    ctx.fillStyle = '#4a2510';
+    ctx.fillStyle = cab.trim;
     ctx.strokeStyle = '#2b160c';
     ctx.lineWidth = 2.4;
     ctx.beginPath();
@@ -989,7 +1336,7 @@ function drawWesternCabin(time) {
     ctx.roundRect(winX, winY, winW, winH, 2);
     ctx.fill();
 
-    ctx.strokeStyle = '#4a2510';
+    ctx.strokeStyle = cab.trim;
     ctx.lineWidth = 1.8;
     ctx.beginPath();
     ctx.moveTo(winX + winW / 2, winY);
@@ -999,11 +1346,9 @@ function drawWesternCabin(time) {
     ctx.stroke();
   });
 
-  // Telhado inclinado com ripas e beiral
   const roofGrad = ctx.createLinearGradient(x, y, x, y + 52);
-  roofGrad.addColorStop(0, '#8a4824');
-  roofGrad.addColorStop(0.75, '#6e371a');
-  roofGrad.addColorStop(1, '#542811');
+  roofGrad.addColorStop(0, cab.roofTop);
+  roofGrad.addColorStop(1, cab.roofBot);
   ctx.fillStyle = roofGrad;
   ctx.strokeStyle = '#2b160c';
   ctx.lineWidth = 3.2;
@@ -1012,7 +1357,6 @@ function drawWesternCabin(time) {
   ctx.fill();
   ctx.stroke();
 
-  // Ripas horizontais e verticais do telhado
   ctx.strokeStyle = 'rgba(38, 18, 9, 0.42)';
   ctx.lineWidth = 1.6;
   for (let ry = y + 10; ry < y + 46; ry += 10) {
@@ -1028,53 +1372,52 @@ function drawWesternCabin(time) {
     ctx.stroke();
   }
 
-  // Chaminé de tijolos/pedra rústica + fumaça mais realista
-  const chimX = x + w - 34;
-  const chimY = y - 10;
-  const chimW = 22;
-  const chimH = 26;
+  if (cab.hasChimney) {
+    const chimX = x + w - 34;
+    const chimY = y - 10;
+    const chimW = 22;
+    const chimH = 26;
 
-  ctx.fillStyle = '#7d6c60';
-  ctx.strokeStyle = '#2b160c';
-  ctx.lineWidth = 2.8;
-  ctx.beginPath();
-  ctx.roundRect(chimX - chimW / 2, chimY, chimW, chimH, 3);
-  ctx.fill();
-  ctx.stroke();
-
-  // Borda superior/coroa da chaminé e tijolos
-  ctx.fillStyle = '#5e5046';
-  ctx.beginPath();
-  ctx.roundRect(chimX - chimW / 2 - 2, chimY - 2, chimW + 4, 6, 2);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.strokeStyle = 'rgba(43, 22, 12, 0.45)';
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.moveTo(chimX - chimW / 2 + 2, chimY + 11);
-  ctx.lineTo(chimX + chimW / 2 - 2, chimY + 11);
-  ctx.moveTo(chimX - chimW / 2 + 2, chimY + 18);
-  ctx.lineTo(chimX + chimW / 2 - 2, chimY + 18);
-  ctx.stroke();
-
-  // Fumaça realista saindo da chaminé (múltiplos puffs difusos)
-  chimneySmoke.forEach((s) => {
-    const progress = ((time * 0.00038 + s.offset) % 1);
-    const sx = chimX + s.drift * progress + Math.sin(time * 0.0018 + s.offset * 2) * 6;
-    const sy = chimY - 6 - progress * 54;
-    const sr = 5.5 + progress * 13;
-    const alpha = Math.sin(progress * Math.PI) * 0.24;
-
-    const smokeGrad = ctx.createRadialGradient(sx, sy, sr * 0.15, sx, sy, sr);
-    smokeGrad.addColorStop(0, `rgba(235, 228, 218, ${alpha})`);
-    smokeGrad.addColorStop(0.65, `rgba(195, 186, 174, ${alpha * 0.65})`);
-    smokeGrad.addColorStop(1, 'rgba(195, 186, 174, 0)');
-    ctx.fillStyle = smokeGrad;
+    ctx.fillStyle = '#7d6c60';
+    ctx.strokeStyle = '#2b160c';
+    ctx.lineWidth = 2.8;
     ctx.beginPath();
-    ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+    ctx.roundRect(chimX - chimW / 2, chimY, chimW, chimH, 3);
     ctx.fill();
-  });
+    ctx.stroke();
+
+    ctx.fillStyle = '#5e5046';
+    ctx.beginPath();
+    ctx.roundRect(chimX - chimW / 2 - 2, chimY - 2, chimW + 4, 6, 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(43, 22, 12, 0.45)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(chimX - chimW / 2 + 2, chimY + 11);
+    ctx.lineTo(chimX + chimW / 2 - 2, chimY + 11);
+    ctx.moveTo(chimX - chimW / 2 + 2, chimY + 18);
+    ctx.lineTo(chimX + chimW / 2 - 2, chimY + 18);
+    ctx.stroke();
+
+    chimneySmoke.forEach((s) => {
+      const progress = ((time * 0.00038 + s.offset) % 1);
+      const sx = chimX + s.drift * progress + Math.sin(time * 0.0018 + s.offset * 2) * 6;
+      const sy = chimY - 6 - progress * 54;
+      const sr = 5.5 + progress * 13;
+      const alpha = Math.sin(progress * Math.PI) * 0.24;
+
+      const smokeGrad = ctx.createRadialGradient(sx, sy, sr * 0.15, sx, sy, sr);
+      smokeGrad.addColorStop(0, `rgba(235, 228, 218, ${alpha})`);
+      smokeGrad.addColorStop(0.65, `rgba(195, 186, 174, ${alpha * 0.65})`);
+      smokeGrad.addColorStop(1, 'rgba(195, 186, 174, 0)');
+      ctx.fillStyle = smokeGrad;
+      ctx.beginPath();
+      ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
 }
 
 function drawCampfire(time) {
@@ -1177,33 +1520,76 @@ function drawCampfire(time) {
   });
 }
 
-function drawAngularRock(x, y, r, seed = 1) {
-  const j = Math.sin(seed) * 0.14;
-  const pts = [
-    [x - r * (0.95 + j), y + r * 0.32],
-    [x - r * 0.72, y - r * 0.55],
-    [x - r * 0.08, y - r * (0.92 - j)],
-    [x + r * 0.68, y - r * 0.62],
-    [x + r * (1.02 - j), y + r * 0.14],
-    [x + r * 0.58, y + r * 0.72],
-    [x - r * 0.25, y + r * 0.78]
-  ];
+// Pedras com formatos variados: jagged, flat, twin, spire
+function drawDiverseRock(x, y, r, variant = 'jagged', seed = 1) {
+  const j = Math.sin(seed) * 0.12;
+  let pts;
 
+  if (variant === 'flat') {
+    pts = [
+      [x - r * 1.15, y + r * 0.35],
+      [x - r * 0.95, y - r * 0.28],
+      [x - r * 0.25, y - r * 0.45],
+      [x + r * 0.65, y - r * 0.38],
+      [x + r * 1.18, y + r * 0.22],
+      [x + r * 0.72, y + r * 0.62],
+      [x - r * 0.45, y + r * 0.65]
+    ];
+  } else if (variant === 'spire') {
+    pts = [
+      [x - r * 0.85, y + r * 0.58],
+      [x - r * 0.52, y - r * 0.35],
+      [x + r * 0.06, y - r * 1.12],
+      [x + r * 0.58, y - r * 0.25],
+      [x + r * 0.92, y + r * 0.48],
+      [x + r * 0.22, y + r * 0.76],
+      [x - r * 0.55, y + r * 0.72]
+    ];
+  } else if (variant === 'twin') {
+    // Pedra dupla composta
+    drawSingleRockShape(x - r * 0.38, y + r * 0.12, r * 0.72, '#7d7268', '#9e9286', '#5e554d');
+    drawSingleRockShape(x + r * 0.42, y + r * 0.04, r * 0.58, '#8b7f74', '#aba095', '#695f56');
+    return;
+  } else {
+    pts = [
+      [x - r * (0.95 + j), y + r * 0.32],
+      [x - r * 0.72, y - r * 0.55],
+      [x - r * 0.08, y - r * (0.92 - j)],
+      [x + r * 0.68, y - r * 0.62],
+      [x + r * (1.02 - j), y + r * 0.14],
+      [x + r * 0.58, y + r * 0.72],
+      [x - r * 0.25, y + r * 0.78]
+    ];
+  }
+
+  drawPolygonRock(x, y, r, pts, '#8b7f74', '#aba095', '#695f56');
+}
+
+function drawSingleRockShape(cx, cy, sr, baseCol, lightCol, darkCol) {
+  const pts = [
+    [cx - sr * 0.9, cy + sr * 0.4],
+    [cx - sr * 0.65, cy - sr * 0.55],
+    [cx + sr * 0.1, cy - sr * 0.85],
+    [cx + sr * 0.85, cy - sr * 0.35],
+    [cx + sr * 0.95, cy + sr * 0.45],
+    [cx, cy + sr * 0.72]
+  ];
+  drawPolygonRock(cx, cy, sr, pts, baseCol, lightCol, darkCol);
+}
+
+function drawPolygonRock(x, y, r, pts, baseCol, lightCol, darkCol) {
   ctx.fillStyle = 'rgba(43, 22, 12, 0.28)';
   ctx.beginPath();
   pts.forEach(([px, py], idx) => {
-    const sx = px + 6;
-    const sy = py + 7;
-    if (idx === 0) ctx.moveTo(sx, sy);
-    else ctx.lineTo(sx, sy);
+    if (idx === 0) ctx.moveTo(px + 5, py + 6);
+    else ctx.lineTo(px + 5, py + 6);
   });
   ctx.closePath();
   ctx.fill();
 
-  ctx.fillStyle = '#8b7f74';
+  ctx.fillStyle = baseCol;
   ctx.strokeStyle = '#2b160c';
   ctx.lineWidth = 3;
-  ctx.lineJoin = 'miter';
   ctx.beginPath();
   pts.forEach(([px, py], idx) => {
     if (idx === 0) ctx.moveTo(px, py);
@@ -1212,23 +1598,21 @@ function drawAngularRock(x, y, r, seed = 1) {
   ctx.closePath();
   ctx.fill();
 
-  ctx.fillStyle = '#aba095';
+  ctx.fillStyle = lightCol;
   ctx.beginPath();
   ctx.moveTo(pts[1][0], pts[1][1]);
   ctx.lineTo(pts[2][0], pts[2][1]);
   ctx.lineTo(pts[3][0], pts[3][1]);
-  ctx.lineTo(x + r * 0.05, y - r * 0.05);
-  ctx.lineTo(x - r * 0.45, y + r * 0.12);
+  ctx.lineTo(x, y);
   ctx.closePath();
   ctx.fill();
 
-  ctx.fillStyle = '#695f56';
+  ctx.fillStyle = darkCol;
   ctx.beginPath();
-  ctx.moveTo(x + r * 0.05, y - r * 0.05);
+  ctx.moveTo(x, y);
   ctx.lineTo(pts[3][0], pts[3][1]);
   ctx.lineTo(pts[4][0], pts[4][1]);
   ctx.lineTo(pts[5][0], pts[5][1]);
-  ctx.lineTo(pts[6][0], pts[6][1]);
   ctx.closePath();
   ctx.fill();
 
@@ -1241,40 +1625,55 @@ function drawAngularRock(x, y, r, seed = 1) {
   });
   ctx.closePath();
   ctx.stroke();
-
-  ctx.strokeStyle = 'rgba(43, 22, 12, 0.55)';
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.moveTo(pts[2][0], pts[2][1]);
-  ctx.lineTo(x + r * 0.05, y - r * 0.05);
-  ctx.lineTo(pts[4][0], pts[4][1]);
-  ctx.moveTo(x + r * 0.05, y - r * 0.05);
-  ctx.lineTo(pts[6][0], pts[6][1]);
-  ctx.stroke();
 }
 
-// Cacto assentado no chão com base enraizada, sulcos e textura natural de deserto
-function drawTexturedCactus(x, y, r, seed = 1) {
+// Cactos diversos: saguaro, barrel, branched
+function drawDiverseCactus(x, y, r, variant = 'saguaro', seed = 1, time = 0) {
   const groundY = y + r * 0.55;
+  const breeze = Math.sin(time * 0.0015 + seed) * 0.7;
 
-  // Sombra de contato bem colada na areia
   ctx.fillStyle = 'rgba(38, 18, 9, 0.34)';
   ctx.beginPath();
   ctx.ellipse(x + 2, groundY + 1, r * 1.1, r * 0.42, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Pequena elevação de terra/areia na base para dar sensação de enraizamento
   ctx.fillStyle = 'rgba(112, 74, 38, 0.42)';
   ctx.beginPath();
   ctx.ellipse(x, groundY, r * 0.78, r * 0.28, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  const armShift = (seed % 2 === 0 ? 1 : -1) * 1.5;
-  const trunkTopY = groundY - r * 1.52;
+  if (variant === 'barrel') {
+    const topY = groundY - r * 0.92;
+    const grad = ctx.createLinearGradient(x - r * 0.75, topY, x + r * 0.75, groundY);
+    grad.addColorStop(0, '#6fa358');
+    grad.addColorStop(1, '#3d632e');
 
-  // Braços laterais saindo de forma natural
+    ctx.fillStyle = grad;
+    ctx.strokeStyle = '#24381e';
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.ellipse(x, (topY + groundY) / 2, r * 0.78, r * 0.54, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(28, 48, 22, 0.42)';
+    ctx.lineWidth = 1.4;
+    [-0.4, -0.14, 0.14, 0.4].forEach((m) => {
+      ctx.beginPath();
+      ctx.moveTo(x + r * m * 1.5, topY + 3);
+      ctx.quadraticCurveTo(x + r * m * 1.8, (topY + groundY) / 2, x + r * m * 1.5, groundY - 2);
+      ctx.stroke();
+    });
+
+    drawOutlinedCircle(x + 2, topY + 2, 3.2, '#f5c242', '#24381e', 1.3);
+    return;
+  }
+
+  const trunkTopY = groundY - r * (variant === 'branched' ? 1.28 : 1.56);
+  const armShift = (seed % 2 === 0 ? 1 : -1) * 1.5;
+
   ctx.strokeStyle = '#24381e';
-  ctx.lineWidth = 10;
+  ctx.lineWidth = 9.5;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   ctx.beginPath();
@@ -1290,10 +1689,9 @@ function drawTexturedCactus(x, y, r, seed = 1) {
   armGrad.addColorStop(0, '#5a8f49');
   armGrad.addColorStop(1, '#3b662f');
   ctx.strokeStyle = armGrad;
-  ctx.lineWidth = 5.8;
+  ctx.lineWidth = 5.4;
   ctx.stroke();
 
-  // Tronco principal assentado na linha do solo
   const trunkGrad = ctx.createLinearGradient(x - r * 0.6, trunkTopY, x + r * 0.6, groundY);
   trunkGrad.addColorStop(0, '#679e54');
   trunkGrad.addColorStop(0.65, '#4b7a3c');
@@ -1303,64 +1701,46 @@ function drawTexturedCactus(x, y, r, seed = 1) {
   ctx.strokeStyle = '#24381e';
   ctx.lineWidth = 2.8;
   ctx.beginPath();
-  ctx.roundRect(x - r * 0.56, trunkTopY, r * 1.12, groundY - trunkTopY + 1, [r * 0.55, r * 0.55, 3, 3]);
+  ctx.roundRect(x - r * 0.56 + breeze * 0.3, trunkTopY, r * 1.12, groundY - trunkTopY + 1, [r * 0.55, r * 0.55, 3, 3]);
   ctx.fill();
   ctx.stroke();
 
-  // Costelas / sulcos verticais realistas
   ctx.strokeStyle = 'rgba(28, 48, 22, 0.45)';
   ctx.lineWidth = 1.5;
   [-0.28, 0, 0.28].forEach((offset) => {
     ctx.beginPath();
-    ctx.moveTo(x + r * offset, trunkTopY + 5);
+    ctx.moveTo(x + r * offset + breeze * 0.3, trunkTopY + 5);
     ctx.lineTo(x + r * offset, groundY - 2);
     ctx.stroke();
   });
 
-  // Realce solar na crista esquerda
-  ctx.strokeStyle = 'rgba(206, 235, 184, 0.35)';
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.moveTo(x - r * 0.36, trunkTopY + 6);
-  ctx.lineTo(x - r * 0.36, groundY - 3);
-  ctx.stroke();
-
-  // Espinhos finos distribuídos
-  ctx.strokeStyle = '#efe2c6';
-  ctx.lineWidth = 1.3;
-  const spines = [
-    [x - r * 0.56, trunkTopY + 10, x - r * 0.76, trunkTopY + 8],
-    [x + r * 0.56, trunkTopY + 13, x + r * 0.76, trunkTopY + 11],
-    [x - r * 0.56, groundY - r * 0.65, x - r * 0.75, groundY - r * 0.7],
-    [x + r * 0.56, groundY - r * 0.45, x + r * 0.75, groundY - r * 0.5]
-  ];
-  spines.forEach(([x1, y1, x2, y2]) => {
-    ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(x2, y2);
-    ctx.stroke();
-  });
-
-  // Pequena flor de deserto no topo
-  drawOutlinedCircle(x, trunkTopY - 1, 3.8, '#e85d75', '#24381e', 1.4);
+  if (variant === 'saguaro') {
+    drawOutlinedCircle(x + breeze * 0.3, trunkTopY - 1, 3.8, '#e85d75', '#24381e', 1.4);
+  }
 }
 
 // ==========================================
-// CAVALO 2.5D DETALHADO (4 DIREÇÕES + ÁGUA RASA)
+// CAVALO 2.5D COM IMERSÃO REALISTA NA ÁGUA
 // ==========================================
 function drawHorse25D(time) {
   const dir = horse.dir;
   const bob = horse.moving ? Math.abs(Math.sin(horse.walkCycle)) * 3.8 : Math.sin(time * 0.003) * 0.9;
   const legSwing = horse.moving ? Math.sin(horse.walkCycle) * 7.8 : 0;
-  const wade = horse.wadeOffset;
+  const inWater = isInPond(horse.x, horse.y + 11);
+  const sink = inWater ? 6 : 0;
 
   ctx.save();
-  ctx.translate(horse.x, horse.y + wade);
+  ctx.translate(horse.x, horse.y + sink);
 
-  // Sombra elíptica no chão
+  if (inWater) {
+    ctx.beginPath();
+    ctx.rect(-50, -60, 100, 74 - sink);
+    ctx.clip();
+  }
+
   ctx.fillStyle = 'rgba(38, 18, 9, 0.32)';
   ctx.beginPath();
-  ctx.ellipse(0, 14 - wade * 0.4, dir === 'left' || dir === 'right' ? 29 : 19, 10.5, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 14, dir === 'left' || dir === 'right' ? 29 : 19, 10.5, 0, 0, Math.PI * 2);
   ctx.fill();
 
   if (dir === 'left' || dir === 'right') {
@@ -1502,7 +1882,7 @@ function drawHorse25D(time) {
     ctx.stroke();
 
     if (player.mounted) {
-      drawMountedRiderInHorseSpace(-1, -13 - bob, 'right', horse.walkCycle * 0.5, horse.moving);
+      drawMountedRiderInHorseSpace(-1, -13 - bob, horse.walkCycle * 0.5, horse.moving);
     }
   } else if (dir === 'down') {
     ctx.strokeStyle = '#2b160c';
@@ -1620,7 +2000,7 @@ function drawHorse25D(time) {
   ctx.restore();
 }
 
-function drawMountedRiderInHorseSpace(x, y, localDir, walkCycle, isMoving) {
+function drawMountedRiderInHorseSpace(x, y, walkCycle, isMoving) {
   const bob = isMoving ? Math.abs(Math.sin(walkCycle)) * 2.2 : 0;
   const stride = isMoving ? Math.sin(walkCycle) * 4.5 : 0;
 
@@ -1721,11 +2101,26 @@ function drawMountedRiderInHorseSpace(x, y, localDir, walkCycle, isMoving) {
 function drawPlayer25D(x, y, dir, walkCycle, isMoving, isMounted) {
   const bob = isMoving ? Math.abs(Math.sin(walkCycle)) * 2.6 : 0;
   const stride = isMoving ? Math.sin(walkCycle) * 5.8 : 0;
+  const inWater = !isMounted && isInPond(x, y + 12);
+  const sink = inWater ? 5.5 : 0;
 
   ctx.save();
-  ctx.translate(x, y);
+  ctx.translate(x, y + sink);
+
+  // Personagem caído no chão quando morto
+  if (player.dead && !isMounted) {
+    ctx.rotate(Math.PI / 2);
+    ctx.translate(0, 4);
+  }
 
   if (!isMounted) {
+    if (inWater) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-35, -55, 70, 72 - sink);
+      ctx.clip();
+    }
+
     ctx.fillStyle = 'rgba(38, 18, 9, 0.3)';
     ctx.beginPath();
     ctx.ellipse(0, 16, 15.5, 6.8, 0, 0, Math.PI * 2);
@@ -1755,7 +2150,13 @@ function drawPlayer25D(x, y, dir, walkCycle, isMoving, isMounted) {
     ctx.arc(-4.5 - stride, 14.5, 3, 0, Math.PI * 2);
     ctx.arc(4.5 + stride, 14.5, 3, 0, Math.PI * 2);
     ctx.fill();
+
+    if (inWater) {
+      ctx.restore();
+    }
   }
+
+  const wetTint = player.wetTimer > 0 ? 'rgba(62, 148, 185, 0.28)' : null;
 
   if (dir === 'left' || dir === 'right') {
     const sign = dir === 'right' ? 1 : -1;
@@ -1778,6 +2179,11 @@ function drawPlayer25D(x, y, dir, walkCycle, isMoving, isMounted) {
     ctx.roundRect(-10.5, -7.5 - bob, 21, 14.5, 6);
     ctx.fill();
     ctx.stroke();
+
+    if (wetTint) {
+      ctx.fillStyle = wetTint;
+      ctx.fill();
+    }
 
     ctx.strokeStyle = '#e8c484';
     ctx.lineWidth = 1.5;
@@ -1852,6 +2258,11 @@ function drawPlayer25D(x, y, dir, walkCycle, isMoving, isMounted) {
     ctx.fill();
     ctx.stroke();
 
+    if (wetTint) {
+      ctx.fillStyle = wetTint;
+      ctx.fill();
+    }
+
     ctx.strokeStyle = '#e8c484';
     ctx.lineWidth = 1.4;
     ctx.beginPath();
@@ -1924,6 +2335,11 @@ function drawPlayer25D(x, y, dir, walkCycle, isMoving, isMounted) {
     ctx.roundRect(-11.5, -7.5 - bob, 23, 14.5, 6);
     ctx.fill();
     ctx.stroke();
+
+    if (wetTint) {
+      ctx.fillStyle = wetTint;
+      ctx.fill();
+    }
 
     ctx.strokeStyle = '#e8c484';
     ctx.lineWidth = 1.4;
@@ -2014,21 +2430,73 @@ function drawWorldBorderFence() {
 }
 
 // ==========================================
-// TRANSIÇÃO MENU <-> JOGO E LOOP PRINCIPAL
+// MINIMAPAREDONDO NO CANTO INFERIOR ESQUERDO
 // ==========================================
-playBtn.addEventListener('click', () => {
-  currentScreen = 'game';
-  menuScreen.classList.add('hidden');
-  gameScreen.classList.remove('hidden');
-  updateHudStatus();
-});
+function drawMinimap() {
+  const mw = minimapCanvas.width;
+  const mh = minimapCanvas.height;
+  const sx = mw / WORLD.width;
+  const sy = mh / WORLD.height;
 
-menuReturnBtn.addEventListener('click', () => {
-  currentScreen = 'menu';
-  gameScreen.classList.add('hidden');
-  menuScreen.classList.remove('hidden');
-});
+  minimapCtx.clearRect(0, 0, mw, mh);
 
+  minimapCtx.save();
+  minimapCtx.beginPath();
+  minimapCtx.arc(mw / 2, mh / 2, mw / 2 - 2, 0, Math.PI * 2);
+  minimapCtx.clip();
+
+  // Areia base
+  minimapCtx.fillStyle = '#b68145';
+  minimapCtx.fillRect(0, 0, mw, mh);
+
+  // Estrada
+  minimapCtx.strokeStyle = '#8a5726';
+  minimapCtx.lineWidth = 4;
+  minimapCtx.beginPath();
+  minimapCtx.moveTo(110 * sx, 740 * sy);
+  minimapCtx.bezierCurveTo(560 * sx, 690 * sy, 960 * sx, 640 * sy, 1420 * sx, 560 * sy);
+  minimapCtx.bezierCurveTo(1820 * sx, 490 * sy, 2120 * sx, 530 * sy, 2320 * sx, 480 * sy);
+  minimapCtx.stroke();
+
+  // Lago
+  minimapCtx.fillStyle = '#3b8e9c';
+  minimapCtx.beginPath();
+  minimapCtx.ellipse(pond.x * sx, pond.y * sy, pond.rx * sx, pond.ry * sy, 0, 0, Math.PI * 2);
+  minimapCtx.fill();
+
+  // Casas (sua casinha marrom destacada em dourado/âmbar)
+  allCabins.forEach((cab) => {
+    minimapCtx.fillStyle = cab.isPlayerHome ? '#f4a236' : '#d8c5a8';
+    minimapCtx.fillRect(cab.x * sx, cab.y * sy, Math.max(4, cab.w * sx), Math.max(3, cab.h * sy));
+  });
+
+  // Fogueira
+  minimapCtx.fillStyle = '#ff6b1a';
+  minimapCtx.beginPath();
+  minimapCtx.arc(campfire.x * sx, campfire.y * sy, 3.2, 0, Math.PI * 2);
+  minimapCtx.fill();
+
+  // Cavalo
+  minimapCtx.fillStyle = '#8c4520';
+  minimapCtx.beginPath();
+  minimapCtx.arc(horse.x * sx, horse.y * sy, 3.2, 0, Math.PI * 2);
+  minimapCtx.fill();
+
+  // Jogador
+  minimapCtx.fillStyle = '#ffffff';
+  minimapCtx.strokeStyle = '#1b0d07';
+  minimapCtx.lineWidth = 1.5;
+  minimapCtx.beginPath();
+  minimapCtx.arc(player.x * sx, player.y * sy, 3.8, 0, Math.PI * 2);
+  minimapCtx.fill();
+  minimapCtx.stroke();
+
+  minimapCtx.restore();
+}
+
+// ==========================================
+// LOOP PRINCIPAL
+// ==========================================
 function gameLoop(timestamp) {
   const dt = Math.min(0.05, (timestamp - lastTime) / 1000 || 0.016);
   lastTime = timestamp;
@@ -2043,4 +2511,5 @@ function gameLoop(timestamp) {
   requestAnimationFrame(gameLoop);
 }
 
+syncMenuLabels();
 requestAnimationFrame(gameLoop);
