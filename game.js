@@ -31,6 +31,13 @@ let currentScreen = 'menu';
 let hasStartedSession = false;
 let lastTime = 0;
 
+// Estado da fogueira (1 = normal, 0.35 = reduzida por personagem molhado, 0 = apagada)
+const fireState = {
+  intensity: 1,
+  douseCooldown: 0,
+  ignitePulse: 0
+};
+
 // ==========================================
 // FUNDO ANIMADO DO MENU PRINCIPAL
 // ==========================================
@@ -282,7 +289,7 @@ const player = {
   wetTimer: 0,
   dripAccumulator: 0,
   dead: false,
-  deathPhase: 'none', // 'banner' | 'blackout' | 'fading'
+  deathPhase: 'none',
   deathTimer: 0
 };
 
@@ -290,8 +297,10 @@ const horse = {
   x: 910,
   y: 675,
   radius: 24,
-  walkSpeed: 240,
-  sprintSpeed: 415,
+  walkSpeed: 235,
+  sprintSpeed: 420,
+  wetWalkMultiplier: 0.74,
+  wetSprintMultiplier: 0.78,
   angle: Math.PI,
   facingX: -1,
   facingY: 0,
@@ -302,7 +311,10 @@ const horse = {
   sprinting: false,
   stamina: 120,
   maxStamina: 120,
-  staminaExhausted: false
+  staminaExhausted: false,
+  wasInWater: false,
+  wetTimer: 0,
+  dripAccumulator: 0
 };
 
 const fireSparks = Array.from({ length: 12 }, (_, i) => ({
@@ -327,8 +339,31 @@ function isInPond(x, y) {
   return dx * dx + dy * dy <= 0.98;
 }
 
-function isNearCampfire(x, y) {
-  return Math.hypot(x - campfire.x, y - (campfire.y + 4)) <= 34;
+function isNearCampfire(x, y, radius = 34) {
+  return Math.hypot(x - campfire.x, y - (campfire.y + 4)) <= radius;
+}
+
+function isFacingCampfire() {
+  const dx = campfire.x - player.x;
+  const dy = (campfire.y + 4) - player.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist > 62) return false;
+
+  if (player.dir === 'up') return dy < 6;
+  if (player.dir === 'down') return dy > -6;
+  if (player.dir === 'left') return dx < 6;
+  if (player.dir === 'right') return dx > -6;
+  return true;
+}
+
+function tryRelightCampfire() {
+  if (player.dead || player.mounted) return;
+  if (fireState.intensity >= 0.999) return;
+  if (isNearCampfire(player.x, player.y, 58) && isFacingCampfire()) {
+    fireState.intensity = 1;
+    fireState.ignitePulse = 1;
+    spawnDustOrSplash(campfire.x, campfire.y, -4, true);
+  }
 }
 
 // ==========================================
@@ -399,6 +434,8 @@ window.addEventListener('keydown', (e) => {
     toggleMount();
   } else if (key === 'f') {
     whistleHorse();
+  } else if (key === 'y') {
+    tryRelightCampfire();
   }
 });
 
@@ -508,7 +545,8 @@ function whistleHorse() {
 
 function updateHudStatus() {
   if (player.mounted) {
-    statusBadge.textContent = '🐎 Montado no Cavalo';
+    const wetTag = horse.wetTimer > 0 ? ' • Cavalo Molhado' : '';
+    statusBadge.textContent = `🐎 Montado no Cavalo${wetTag}`;
     document.getElementById('btn-mount').textContent = 'Desmontar';
   } else {
     const wetTag = player.wetTimer > 0 ? ' • Roupa Molhada' : '';
@@ -557,13 +595,9 @@ function triggerPlayerDeath() {
 function updateDeathSequence(dt) {
   player.deathTimer += dt;
 
-  // 0.0s -> 1.2s: "MORTO" aparece enquanto personagem fica no chão
-  // 1.2s -> 5.0s: tela preta por ~3.8 segundos
-  // 5.0s -> 5.8s: fade out da tela preta e renascimento na porta da casinha marrom
   if (player.deathPhase === 'banner' && player.deathTimer >= 1.2) {
     player.deathPhase = 'blackout';
   } else if (player.deathPhase === 'blackout' && player.deathTimer >= 5.0) {
-    // Respawn na frente da porta da casinha marrom
     player.x = playerCabin.doorX;
     player.y = playerCabin.doorY + 14;
     player.hp = player.maxHp;
@@ -580,6 +614,8 @@ function updateDeathSequence(dt) {
     horse.staminaExhausted = false;
     horse.whistled = false;
     horse.moving = false;
+    horse.wetTimer = 0;
+    horse.wasInWater = false;
     horse.dir = 'left';
 
     updateVitalsHud();
@@ -652,10 +688,28 @@ function spawnDustOrSplash(x, y, footYOffset, heavy = false) {
   }
 }
 
+function spawnDripDrop(originX, originY, spreadX, groundOffsetY) {
+  const dropSize = 2.6 + Math.random() * 2.8;
+  dripDrops.push({
+    x: originX + (Math.random() - 0.5) * spreadX,
+    y: originY - 2 + Math.random() * 6,
+    groundY: originY + groundOffsetY + (Math.random() - 0.5) * 4,
+    vy: 75 + Math.random() * 35,
+    size: dropSize
+  });
+}
+
 // ==========================================
 // UPDATE DO JOGO
 // ==========================================
 function updateGame(dt) {
+  if (fireState.douseCooldown > 0) {
+    fireState.douseCooldown = Math.max(0, fireState.douseCooldown - dt);
+  }
+  if (fireState.ignitePulse > 0) {
+    fireState.ignitePulse = Math.max(0, fireState.ignitePulse - dt * 2.5);
+  }
+
   if (player.dead) {
     updateDeathSequence(dt);
     updateParticlesAndSpots(dt);
@@ -684,7 +738,6 @@ function updateGame(dt) {
 
     if (wantsSprint && !horse.staminaExhausted && horse.stamina > 0) {
       horse.sprinting = true;
-      // Cavalo gasta stamina de forma mais demorada
       horse.stamina = Math.max(0, horse.stamina - 16 * dt);
       if (horse.stamina <= 0) {
         horse.staminaExhausted = true;
@@ -701,7 +754,13 @@ function updateGame(dt) {
 
     player.sprinting = horse.sprinting;
 
-    const currentHorseSpeed = horse.sprinting ? horse.sprintSpeed : horse.walkSpeed;
+    // Cavalo molhado: redução considerável de velocidade e secagem mais rápida no Shift
+    const horseWet = horse.wetTimer > 0;
+    const horseWetMult = horseWet
+      ? (horse.sprinting ? horse.wetSprintMultiplier : horse.wetWalkMultiplier)
+      : 1;
+    const baseHorseSpeed = horse.sprinting ? horse.sprintSpeed : horse.walkSpeed;
+    const currentHorseSpeed = baseHorseSpeed * horseWetMult;
 
     if (horse.moving) {
       horse.x += moveX * currentHorseSpeed * dt;
@@ -710,7 +769,7 @@ function updateGame(dt) {
       horse.facingX = moveX;
       horse.facingY = moveY;
       horse.dir = dirFromVector(moveX, moveY, horse.dir);
-      horse.walkCycle += dt * (horse.sprinting ? 21 : 12.5);
+      horse.walkCycle += dt * (horse.sprinting ? 20 : 12) * horseWetMult;
       if (Math.random() < (horse.sprinting ? 0.6 : 0.35)) {
         spawnDustOrSplash(horse.x, horse.y, 12, horse.sprinting);
       }
@@ -720,6 +779,28 @@ function updateGame(dt) {
 
     resolveObstacles(horse);
     resolveWorldBounds(horse);
+
+    // Entrada/saída da água e pingos/secagem do cavalo
+    const horseInWater = isInPond(horse.x, horse.y + 11);
+    if (horseInWater) {
+      horse.wasInWater = true;
+      horse.wetTimer = 9.5;
+    } else if (horse.wasInWater) {
+      horse.wasInWater = false;
+      horse.wetTimer = 9.5;
+    }
+
+    if (horse.wetTimer > 0) {
+      // Sem Shift: seca devagar por ter pelos; com Shift: vento acelera secagem
+      const dryRate = horse.sprinting ? 2.4 : 0.62;
+      horse.wetTimer = Math.max(0, horse.wetTimer - dryRate * dt);
+      horse.dripAccumulator += dt;
+      const dripInterval = horse.sprinting ? 0.16 : 0.25;
+      if (horse.dripAccumulator >= dripInterval) {
+        horse.dripAccumulator = 0;
+        spawnDripDrop(horse.x, horse.y, 24, 13);
+      }
+    }
 
     player.x = horse.x;
     player.y = horse.y;
@@ -771,11 +852,11 @@ function updateGame(dt) {
     resolveObstacles(player);
     resolveWorldBounds(player);
 
-    // Detectar entrada e saída da água a pé (sem cavalo)
+    // Entrada/saída da água e pingos/secagem do jogador a pé
     const inWaterNow = isInPond(player.x, player.y + 12);
     if (inWaterNow) {
       player.wasInWater = true;
-      player.wetTimer = 5.5; // molhado e pingando por ~5.5s ao sair
+      player.wetTimer = 5.5;
     } else if (player.wasInWater) {
       player.wasInWater = false;
       player.wetTimer = 5.5;
@@ -786,15 +867,7 @@ function updateGame(dt) {
       player.dripAccumulator += dt;
       if (player.dripAccumulator >= 0.26) {
         player.dripAccumulator = 0;
-        const dropSize = 2.6 + Math.random() * 2.8;
-        dripDrops.push({
-          x: player.x + (Math.random() - 0.5) * 14,
-          y: player.y - 2 + Math.random() * 6,
-          groundY: player.y + 14 + (Math.random() - 0.5) * 4,
-          vy: 75 + Math.random() * 35,
-          size: dropSize,
-          landed: false
-        });
+        spawnDripDrop(player.x, player.y, 14, 14);
       }
     }
 
@@ -808,7 +881,7 @@ function updateGame(dt) {
         horse.moving = true;
         const nx = dx / dist;
         const ny = dy / dist;
-        const callSpeed = horse.walkSpeed * 1.25;
+        const callSpeed = horse.walkSpeed * 1.25 * (horse.wetTimer > 0 ? horse.wetWalkMultiplier : 1);
         horse.x += nx * callSpeed * dt;
         horse.y += ny * callSpeed * dt;
         horse.angle = Math.atan2(dy, dx);
@@ -832,13 +905,44 @@ function updateGame(dt) {
         horse.staminaExhausted = false;
       }
     }
+
+    // Secagem gradual do cavalo quando não está montado
+    if (horse.wetTimer > 0) {
+      const dryRate = horse.moving ? 1.15 : 0.62;
+      horse.wetTimer = Math.max(0, horse.wetTimer - dryRate * dt);
+      horse.dripAccumulator += dt;
+      if (horse.dripAccumulator >= 0.26) {
+        horse.dripAccumulator = 0;
+        spawnDripDrop(horse.x, horse.y, 24, 13);
+      }
+    }
   }
 
-  // Dano por queimar na fogueira
+  // Interação da fogueira com cavalo ou personagem molhados pingando
+  if (fireState.douseCooldown <= 0 && fireState.intensity > 0) {
+    if (horse.wetTimer > 0 && isNearCampfire(horse.x, horse.y, 38)) {
+      fireState.intensity = 0;
+      fireState.douseCooldown = 0.6;
+      for (let i = 0; i < 6; i++) {
+        spawnDripDrop(campfire.x, campfire.y - 6, 18, 12);
+      }
+    } else if (!player.mounted && player.wetTimer > 0 && isNearCampfire(player.x, player.y, 36)) {
+      if (fireState.intensity > 0.35) {
+        fireState.intensity = 0.35;
+        fireState.douseCooldown = 0.7;
+        for (let i = 0; i < 4; i++) {
+          spawnDripDrop(campfire.x, campfire.y - 4, 14, 10);
+        }
+      }
+    }
+  }
+
+  // Dano proporcional à intensidade do fogo
   const checkX = player.mounted ? horse.x : player.x;
   const checkY = player.mounted ? horse.y : player.y;
-  if (isNearCampfire(checkX, checkY)) {
-    player.hp = Math.max(0, player.hp - 24 * dt);
+  if (fireState.intensity > 0 && isNearCampfire(checkX, checkY, 34)) {
+    const burnDps = 24 * fireState.intensity;
+    player.hp = Math.max(0, player.hp - burnDps * dt);
     if (player.hp <= 0) {
       triggerPlayerDeath();
     }
@@ -924,7 +1028,6 @@ function drawGame(time) {
   ctx.save();
   ctx.translate(-camX, -camY);
 
-  // 1. Solo do deserto
   ctx.fillStyle = desertPattern || '#c28e52';
   ctx.fillRect(0, 0, WORLD.width, WORLD.height);
 
@@ -942,10 +1045,8 @@ function drawGame(time) {
   ctx.ellipse(1620, 1280, 290, 170, -0.2, 0, Math.PI * 2);
   ctx.fill();
 
-  // 2. Estrada de terra batida realista
   drawRealisticDirtRoad();
 
-  // 3. Detalhes variados do chão
   groundDetails.forEach((d, idx) => {
     if (d.type === 'pebble') {
       ctx.fillStyle = '#754a22';
@@ -993,7 +1094,6 @@ function drawGame(time) {
     }
   });
 
-  // 4. Manchas de areia molhada que vão secando
   wetSandSpots.forEach((spot) => {
     const ratio = spot.life / spot.maxLife;
     const alpha = Math.min(0.58, ratio * 0.62);
@@ -1003,10 +1103,8 @@ function drawGame(time) {
     ctx.fill();
   });
 
-  // 5. Lago/Água realista com ondas e movimento contínuo
   drawRealisticPond(time);
 
-  // 6. Poeira, ondulações na água e pingos caindo
   dustParticles.forEach((p) => {
     ctx.fillStyle = `rgba(222, 186, 134, ${p.alpha})`;
     ctx.beginPath();
@@ -1037,7 +1135,6 @@ function drawGame(time) {
     ctx.stroke();
   }
 
-  // 7. Entidades ordenadas por profundidade (Y-sort 2.5D)
   const renderables = [];
 
   allCabins.forEach((cab) => {
@@ -1076,7 +1173,10 @@ function drawGame(time) {
       sortY: player.y + 16,
       draw: () => {
         drawPlayer25D(player.x, player.y, player.dir, player.walkCycle, player.moving, false);
-        if (!player.dead) drawMountPrompt();
+        if (!player.dead) {
+          drawMountPrompt();
+          drawFireRelightPrompt();
+        }
       }
     });
   }
@@ -1084,12 +1184,10 @@ function drawGame(time) {
   renderables.sort((a, b) => a.sortY - b.sortY);
   renderables.forEach((item) => item.draw());
 
-  // 8. Cerca de madeira nas bordas do mapa
   drawWorldBorderFence();
 
   ctx.restore();
 
-  // 9. Atualizar minimapa redondo
   drawMinimap();
 }
 
@@ -1104,25 +1202,21 @@ function drawRealisticDirtRoad() {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  // Borda de terra solta e cascalho
   ctx.strokeStyle = 'rgba(74, 43, 16, 0.45)';
   ctx.lineWidth = 82;
   traceRoadPath();
   ctx.stroke();
 
-  // Faixa de terra compactada
   ctx.strokeStyle = '#96612d';
   ctx.lineWidth = 70;
   traceRoadPath();
   ctx.stroke();
 
-  // Centro batido da estrada
   ctx.strokeStyle = '#b37a3e';
   ctx.lineWidth = 48;
   traceRoadPath();
   ctx.stroke();
 
-  // Sulcos paralelos de carroças e cavalos
   ctx.save();
   ctx.translate(0, -10);
   ctx.strokeStyle = 'rgba(89, 53, 21, 0.36)';
@@ -1143,19 +1237,16 @@ function drawRealisticDirtRoad() {
 }
 
 function drawRealisticPond(time) {
-  // Margem úmida escurecida na areia
   ctx.fillStyle = 'rgba(78, 50, 25, 0.58)';
   ctx.beginPath();
   ctx.ellipse(pond.x, pond.y + 2, pond.rx + 22, pond.ry + 15, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Vegetação rasa na borda
   ctx.fillStyle = 'rgba(68, 96, 42, 0.55)';
   ctx.beginPath();
   ctx.ellipse(pond.x - 3, pond.y + 4, pond.rx + 10, pond.ry + 7, 0.03, 0, Math.PI * 2);
   ctx.fill();
 
-  // Corpo da água com profundidade e cor natural
   const waterGrad = ctx.createRadialGradient(
     pond.x - 20,
     pond.y - 16,
@@ -1182,7 +1273,6 @@ function drawRealisticPond(time) {
   ctx.ellipse(pond.x, pond.y, pond.rx - 4, pond.ry - 4, 0, 0, Math.PI * 2);
   ctx.clip();
 
-  // Ondas suaves e brilho de movimento contínuo
   for (let i = 0; i < 9; i++) {
     const flow = ((time * 0.015 + i * 27) % 140) - 70;
     const wy = pond.y - 54 + i * 14;
@@ -1196,7 +1286,6 @@ function drawRealisticPond(time) {
     ctx.stroke();
   }
 
-  // Caústicas / reflexos suaves no fundo raso
   for (let c = 0; c < 5; c++) {
     const cx = pond.x - 55 + c * 28 + Math.sin(time * 0.0016 + c) * 6;
     const cy = pond.y - 12 + Math.cos(time * 0.002 + c * 1.7) * 14;
@@ -1207,7 +1296,6 @@ function drawRealisticPond(time) {
     ctx.stroke();
   }
 
-  // Textura realista embaixo do personagem / cavalo ao andar na água
   const submergers = [
     { x: player.x, y: player.y + 12, rx: 19, ry: 7.5, active: !player.mounted && !player.dead },
     { x: horse.x, y: horse.y + 11, rx: 28, ry: 9.5, active: true }
@@ -1215,13 +1303,11 @@ function drawRealisticPond(time) {
 
   submergers.forEach((sub) => {
     if (sub.active && isInPond(sub.x, sub.y)) {
-      // Sombra/escurecimento submerso sob o personagem/cavalo
       ctx.fillStyle = 'rgba(18, 56, 66, 0.42)';
       ctx.beginPath();
       ctx.ellipse(sub.x, sub.y + 1, sub.rx, sub.ry, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Espuma e ondulações concêntricas animadas ao redor da imersão
       for (let ring = 0; ring < 2; ring++) {
         const phase = ((time * 0.0022 + ring * 0.5) % 1);
         const expand = phase * 9;
@@ -1422,18 +1508,22 @@ function drawWesternCabin(cab, time) {
 
 function drawCampfire(time) {
   const { x, y } = campfire;
+  const k = fireState.intensity;
+  const burst = 1 + fireState.ignitePulse * 0.25;
   const t = time * 0.012;
-  const sway = Math.sin(t) * 2.8;
-  const pulse = Math.cos(t * 1.4) * 2.2;
+  const sway = Math.sin(t) * 2.8 * Math.max(0.3, k);
+  const pulse = Math.cos(t * 1.4) * 2.2 * k;
 
-  const warmth = ctx.createRadialGradient(x, y + 4, 4, x, y + 4, 62);
-  warmth.addColorStop(0, 'rgba(255, 145, 36, 0.42)');
-  warmth.addColorStop(0.55, 'rgba(255, 94, 20, 0.16)');
-  warmth.addColorStop(1, 'rgba(255, 94, 20, 0)');
-  ctx.fillStyle = warmth;
-  ctx.beginPath();
-  ctx.arc(x, y + 4, 62, 0, Math.PI * 2);
-  ctx.fill();
+  if (k > 0) {
+    const warmth = ctx.createRadialGradient(x, y + 4, 4, x, y + 4, 62 * k * burst);
+    warmth.addColorStop(0, `rgba(255, 145, 36, ${0.42 * k})`);
+    warmth.addColorStop(0.55, `rgba(255, 94, 20, ${0.16 * k})`);
+    warmth.addColorStop(1, 'rgba(255, 94, 20, 0)');
+    ctx.fillStyle = warmth;
+    ctx.beginPath();
+    ctx.arc(x, y + 4, 62 * k * burst, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   const logs = [
     { x1: x - 15, y1: y + 10, x2: x + 15, y2: y + 3 },
@@ -1450,7 +1540,7 @@ function drawCampfire(time) {
     ctx.lineTo(lg.x2, lg.y2);
     ctx.stroke();
 
-    ctx.strokeStyle = '#6b3517';
+    ctx.strokeStyle = k > 0 ? '#6b3517' : '#4a2916';
     ctx.lineWidth = 3.6;
     ctx.beginPath();
     ctx.moveTo(lg.x1, lg.y1);
@@ -1458,16 +1548,24 @@ function drawCampfire(time) {
     ctx.stroke();
   });
 
-  ctx.fillStyle = '#a82810';
-  ctx.beginPath();
-  ctx.ellipse(x, y + 6, 12, 5.5, 0, 0, Math.PI * 2);
-  ctx.fill();
+  if (k > 0) {
+    ctx.fillStyle = `rgba(168, 40, 16, ${0.4 + 0.6 * k})`;
+    ctx.beginPath();
+    ctx.ellipse(x, y + 6, 12, 5.5, 0, 0, Math.PI * 2);
+    ctx.fill();
 
-  ctx.fillStyle = '#ff6d1a';
-  ctx.beginPath();
-  ctx.ellipse(x + 2, y + 5, 6, 2.6, 0.2, 0, Math.PI * 2);
-  ctx.ellipse(x - 4, y + 7, 4, 2, -0.2, 0, Math.PI * 2);
-  ctx.fill();
+    ctx.fillStyle = `rgba(255, 109, 26, ${0.35 + 0.65 * k})`;
+    ctx.beginPath();
+    ctx.ellipse(x + 2, y + 5, 6 * k + 2, 2.6, 0.2, 0, Math.PI * 2);
+    ctx.ellipse(x - 4, y + 7, 4 * k + 1.5, 2, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    // Cinzas frias quando totalmente apagada
+    ctx.fillStyle = 'rgba(65, 58, 52, 0.72)';
+    ctx.beginPath();
+    ctx.ellipse(x, y + 6, 11, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
@@ -1476,51 +1574,65 @@ function drawCampfire(time) {
     drawOutlinedCircle(px, py, 4.3, '#82776c', '#2b160c', 2);
   }
 
-  ctx.fillStyle = '#e83e14';
-  ctx.beginPath();
-  ctx.moveTo(x - 12, y + 4);
-  ctx.quadraticCurveTo(x - 14, y - 10 - pulse, x - 4 + sway * 0.5, y - 22 - pulse);
-  ctx.quadraticCurveTo(x, y - 13, x + 2 + sway * 0.7, y - 26 - pulse);
-  ctx.quadraticCurveTo(x + 13, y - 11 - pulse, x + 12, y + 4);
-  ctx.quadraticCurveTo(x, y + 8, x - 12, y + 4);
-  ctx.closePath();
-  ctx.fill();
+  if (k > 0) {
+    const hScale = k * burst;
 
-  ctx.fillStyle = '#ff8c1a';
-  ctx.beginPath();
-  ctx.moveTo(x - 8.5, y + 3);
-  ctx.quadraticCurveTo(x - 9, y - 8 - pulse * 0.6, x + sway * 0.6, y - 19 - pulse * 0.7);
-  ctx.quadraticCurveTo(x + 9, y - 8 - pulse * 0.6, x + 8.5, y + 3);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.fillStyle = '#ffe066';
-  ctx.beginPath();
-  ctx.moveTo(x - 5, y + 2);
-  ctx.quadraticCurveTo(x - 4, y - 5, x + sway * 0.35, y - 11 - pulse * 0.4);
-  ctx.quadraticCurveTo(x + 4, y - 5, x + 5, y + 2);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.fillStyle = '#fff9d6';
-  ctx.beginPath();
-  ctx.ellipse(x + sway * 0.2, y - 1, 2.8, 4.2, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  fireSparks.forEach((sp) => {
-    const progress = ((time * 0.0011 + sp.offset) % 1);
-    const fx = x + sp.drift * progress + Math.sin(time * 0.009 + sp.offset * 3) * 3.5;
-    const fy = y - 8 - progress * 34;
-    const alpha = (1 - progress) * 0.9;
-    const radius = Math.max(0.8, 2.3 * (1 - progress * 0.6));
-    ctx.fillStyle = progress < 0.4 ? `rgba(255, 226, 112, ${alpha})` : `rgba(255, 118, 28, ${alpha})`;
+    ctx.fillStyle = '#e83e14';
     ctx.beginPath();
-    ctx.arc(fx, fy, radius, 0, Math.PI * 2);
+    ctx.moveTo(x - 12 * Math.max(0.55, k), y + 4);
+    ctx.quadraticCurveTo(x - 14 * Math.max(0.55, k), y - (10 + pulse) * hScale, x - 4 + sway * 0.5, y - (22 + pulse) * hScale);
+    ctx.quadraticCurveTo(x, y - 13 * hScale, x + 2 + sway * 0.7, y - (26 + pulse) * hScale);
+    ctx.quadraticCurveTo(x + 13 * Math.max(0.55, k), y - (11 + pulse) * hScale, x + 12 * Math.max(0.55, k), y + 4);
+    ctx.quadraticCurveTo(x, y + 8, x - 12 * Math.max(0.55, k), y + 4);
+    ctx.closePath();
     ctx.fill();
-  });
+
+    ctx.fillStyle = '#ff8c1a';
+    ctx.beginPath();
+    ctx.moveTo(x - 8.5 * Math.max(0.55, k), y + 3);
+    ctx.quadraticCurveTo(x - 9 * Math.max(0.55, k), y - (8 + pulse * 0.6) * hScale, x + sway * 0.6, y - (19 + pulse * 0.7) * hScale);
+    ctx.quadraticCurveTo(x + 9 * Math.max(0.55, k), y - (8 + pulse * 0.6) * hScale, x + 8.5 * Math.max(0.55, k), y + 3);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#ffe066';
+    ctx.beginPath();
+    ctx.moveTo(x - 5 * Math.max(0.55, k), y + 2);
+    ctx.quadraticCurveTo(x - 4 * Math.max(0.55, k), y - 5 * hScale, x + sway * 0.35, y - (11 + pulse * 0.4) * hScale);
+    ctx.quadraticCurveTo(x + 4 * Math.max(0.55, k), y - 5 * hScale, x + 5 * Math.max(0.55, k), y + 2);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#fff9d6';
+    ctx.beginPath();
+    ctx.ellipse(x + sway * 0.2, y - 1, 2.8 * Math.max(0.5, k), 4.2 * hScale, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    fireSparks.forEach((sp) => {
+      const progress = ((time * 0.0011 + sp.offset) % 1);
+      const fx = x + sp.drift * progress + Math.sin(time * 0.009 + sp.offset * 3) * 3.5;
+      const fy = y - 8 - progress * 34 * hScale;
+      const alpha = (1 - progress) * 0.9 * k;
+      const radius = Math.max(0.8, 2.3 * (1 - progress * 0.6));
+      ctx.fillStyle = progress < 0.4 ? `rgba(255, 226, 112, ${alpha})` : `rgba(255, 118, 28, ${alpha})`;
+      ctx.beginPath();
+      ctx.arc(fx, fy, radius, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  } else {
+    // Fumaça leve subindo das brasas apagadas
+    for (let s = 0; s < 3; s++) {
+      const p = ((time * 0.0005 + s * 0.34) % 1);
+      const sx = x + Math.sin(time * 0.003 + s * 2) * 5;
+      const sy = y - 2 - p * 22;
+      ctx.fillStyle = `rgba(180, 175, 170, ${(1 - p) * 0.22})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 3.5 + p * 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 }
 
-// Pedras com formatos variados: jagged, flat, twin, spire
 function drawDiverseRock(x, y, r, variant = 'jagged', seed = 1) {
   const j = Math.sin(seed) * 0.12;
   let pts;
@@ -1546,7 +1658,6 @@ function drawDiverseRock(x, y, r, variant = 'jagged', seed = 1) {
       [x - r * 0.55, y + r * 0.72]
     ];
   } else if (variant === 'twin') {
-    // Pedra dupla composta
     drawSingleRockShape(x - r * 0.38, y + r * 0.12, r * 0.72, '#7d7268', '#9e9286', '#5e554d');
     drawSingleRockShape(x + r * 0.42, y + r * 0.04, r * 0.58, '#8b7f74', '#aba095', '#695f56');
     return;
@@ -1627,7 +1738,6 @@ function drawPolygonRock(x, y, r, pts, baseCol, lightCol, darkCol) {
   ctx.stroke();
 }
 
-// Cactos diversos: saguaro, barrel, branched
 function drawDiverseCactus(x, y, r, variant = 'saguaro', seed = 1, time = 0) {
   const groundY = y + r * 0.55;
   const breeze = Math.sin(time * 0.0015 + seed) * 0.7;
@@ -1720,7 +1830,7 @@ function drawDiverseCactus(x, y, r, variant = 'saguaro', seed = 1, time = 0) {
 }
 
 // ==========================================
-// CAVALO 2.5D COM IMERSÃO REALISTA NA ÁGUA
+// CAVALO 2.5D COM IMERSÃO E PELO MOLHADO
 // ==========================================
 function drawHorse25D(time) {
   const dir = horse.dir;
@@ -1728,6 +1838,7 @@ function drawHorse25D(time) {
   const legSwing = horse.moving ? Math.sin(horse.walkCycle) * 7.8 : 0;
   const inWater = isInPond(horse.x, horse.y + 11);
   const sink = inWater ? 6 : 0;
+  const horseWetTint = horse.wetTimer > 0 ? 'rgba(54, 134, 172, 0.3)' : null;
 
   ctx.save();
   ctx.translate(horse.x, horse.y + sink);
@@ -1792,6 +1903,11 @@ function drawHorse25D(time) {
     ctx.fill();
     ctx.stroke();
 
+    if (horseWetTint) {
+      ctx.fillStyle = horseWetTint;
+      ctx.fill();
+    }
+
     ctx.fillStyle = 'rgba(242, 168, 107, 0.24)';
     ctx.beginPath();
     ctx.ellipse(-6, -10 - bob, 13, 4.5, -0.05, 0, Math.PI * 2);
@@ -1846,6 +1962,11 @@ function drawHorse25D(time) {
     ctx.roundRect(13, -29 - bob, 22, 12.5, 6);
     ctx.fill();
     ctx.stroke();
+
+    if (horseWetTint) {
+      ctx.fillStyle = horseWetTint;
+      ctx.fill();
+    }
 
     ctx.fillStyle = '#572710';
     ctx.beginPath();
@@ -1906,6 +2027,11 @@ function drawHorse25D(time) {
     ctx.roundRect(-15, -13 - bob, 30, 21, 10.5);
     ctx.fill();
     ctx.stroke();
+
+    if (horseWetTint) {
+      ctx.fillStyle = horseWetTint;
+      ctx.fill();
+    }
 
     ctx.fillStyle = '#e39442';
     ctx.beginPath();
@@ -1968,6 +2094,11 @@ function drawHorse25D(time) {
     ctx.fill();
     ctx.stroke();
 
+    if (horseWetTint) {
+      ctx.fillStyle = horseWetTint;
+      ctx.fill();
+    }
+
     ctx.fillStyle = '#783817';
     ctx.beginPath();
     ctx.roundRect(-7.5, -26 - bob, 15, 14.5, 6.5);
@@ -2003,6 +2134,7 @@ function drawHorse25D(time) {
 function drawMountedRiderInHorseSpace(x, y, walkCycle, isMoving) {
   const bob = isMoving ? Math.abs(Math.sin(walkCycle)) * 2.2 : 0;
   const stride = isMoving ? Math.sin(walkCycle) * 4.5 : 0;
+  const wetTint = player.wetTimer > 0 ? 'rgba(62, 148, 185, 0.28)' : null;
 
   ctx.save();
   ctx.translate(x, y);
@@ -2039,6 +2171,11 @@ function drawMountedRiderInHorseSpace(x, y, walkCycle, isMoving) {
   ctx.roundRect(-10.5, -7.5 - bob, 21, 14, 6);
   ctx.fill();
   ctx.stroke();
+
+  if (wetTint) {
+    ctx.fillStyle = wetTint;
+    ctx.fill();
+  }
 
   ctx.strokeStyle = '#e8c484';
   ctx.lineWidth = 1.5;
@@ -2107,7 +2244,6 @@ function drawPlayer25D(x, y, dir, walkCycle, isMoving, isMounted) {
   ctx.save();
   ctx.translate(x, y + sink);
 
-  // Personagem caído no chão quando morto
   if (player.dead && !isMounted) {
     ctx.rotate(Math.PI / 2);
     ctx.translate(0, 4);
@@ -2412,6 +2548,27 @@ function drawMountPrompt() {
   }
 }
 
+function drawFireRelightPrompt() {
+  if (fireState.intensity >= 0.999) return;
+  if (!isNearCampfire(player.x, player.y, 58) || !isFacingCampfire()) return;
+
+  ctx.save();
+  ctx.font = 'bold 13px Trebuchet MS, sans-serif';
+  ctx.textAlign = 'center';
+  const text = fireState.intensity <= 0 ? '[Y] Acender Fogueira' : '[Y] Reavivar Fogueira';
+  const tw = ctx.measureText(text).width + 18;
+  const py = campfire.y - 44;
+
+  ctx.fillStyle = 'rgba(43, 22, 12, 0.9)';
+  ctx.beginPath();
+  ctx.roundRect(campfire.x - tw / 2, py - 15, tw, 24, 8);
+  ctx.fill();
+
+  ctx.fillStyle = '#ffd180';
+  ctx.fillText(text, campfire.x, py + 1);
+  ctx.restore();
+}
+
 function drawWorldBorderFence() {
   const pad = 26;
   ctx.strokeStyle = '#6b3819';
@@ -2445,11 +2602,9 @@ function drawMinimap() {
   minimapCtx.arc(mw / 2, mh / 2, mw / 2 - 2, 0, Math.PI * 2);
   minimapCtx.clip();
 
-  // Areia base
   minimapCtx.fillStyle = '#b68145';
   minimapCtx.fillRect(0, 0, mw, mh);
 
-  // Estrada
   minimapCtx.strokeStyle = '#8a5726';
   minimapCtx.lineWidth = 4;
   minimapCtx.beginPath();
@@ -2458,31 +2613,26 @@ function drawMinimap() {
   minimapCtx.bezierCurveTo(1820 * sx, 490 * sy, 2120 * sx, 530 * sy, 2320 * sx, 480 * sy);
   minimapCtx.stroke();
 
-  // Lago
   minimapCtx.fillStyle = '#3b8e9c';
   minimapCtx.beginPath();
   minimapCtx.ellipse(pond.x * sx, pond.y * sy, pond.rx * sx, pond.ry * sy, 0, 0, Math.PI * 2);
   minimapCtx.fill();
 
-  // Casas (sua casinha marrom destacada em dourado/âmbar)
   allCabins.forEach((cab) => {
     minimapCtx.fillStyle = cab.isPlayerHome ? '#f4a236' : '#d8c5a8';
     minimapCtx.fillRect(cab.x * sx, cab.y * sy, Math.max(4, cab.w * sx), Math.max(3, cab.h * sy));
   });
 
-  // Fogueira
-  minimapCtx.fillStyle = '#ff6b1a';
+  minimapCtx.fillStyle = fireState.intensity > 0 ? '#ff6b1a' : '#6e655f';
   minimapCtx.beginPath();
   minimapCtx.arc(campfire.x * sx, campfire.y * sy, 3.2, 0, Math.PI * 2);
   minimapCtx.fill();
 
-  // Cavalo
   minimapCtx.fillStyle = '#8c4520';
   minimapCtx.beginPath();
   minimapCtx.arc(horse.x * sx, horse.y * sy, 3.2, 0, Math.PI * 2);
   minimapCtx.fill();
 
-  // Jogador
   minimapCtx.fillStyle = '#ffffff';
   minimapCtx.strokeStyle = '#1b0d07';
   minimapCtx.lineWidth = 1.5;
