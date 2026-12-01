@@ -1,5 +1,5 @@
 // ==========================================
-// DADOS DO MUNDO E DIVERSIDADE - V0.2
+// DADOS DO MUNDO E ESTRUTURAS ÚNICAS - V0.2
 // ==========================================
 
 const WORLD = {
@@ -9,8 +9,10 @@ const WORLD = {
 
 // A casinha marrom original continua sendo a residência do jogador
 const playerCabin = {
-  x: 632,
-  y: 452,
+  id: 'player-cabin',
+  kind: 'cabin',
+  x: 620,
+  y: 440,
   w: 164,
   h: 116,
   isPlayerHome: true,
@@ -20,117 +22,144 @@ const playerCabin = {
   roofBot: '#542811',
   trim: '#4a2510',
   hasChimney: true,
-  doorX: 632 + 164 / 2,
-  doorY: 452 + 116 + 14
+  doorX: 620 + 164 / 2,
+  doorY: 440 + 116 + 14
 };
 
-// Outras casinhas dos moradores (sem NPCs nesta versão)
-const neighborCabins = [
+// Estruturas únicas do Velho Oeste espalhadas e organizadas pelas ruas
+const worldBuildings = [
+  playerCabin,
   {
-    x: 1460,
-    y: 330,
-    w: 168,
-    h: 118,
-    isPlayerHome: false,
-    wallTop: '#b59467',
-    wallBot: '#8f7047',
-    roofTop: '#5c6b73',
-    roofBot: '#3b464d',
-    trim: '#3f2c1a',
-    hasChimney: true
+    id: 'saloon',
+    kind: 'saloon',
+    x: 1260,
+    y: 255,
+    w: 224,
+    h: 158,
+    isPlayerHome: false
   },
   {
-    x: 340,
-    y: 1140,
-    w: 156,
-    h: 112,
-    isPlayerHome: false,
-    wallTop: '#a36c46',
-    wallBot: '#7a4b2b',
-    roofTop: '#7d4b2a',
-    roofBot: '#522e17',
-    trim: '#3a2010',
-    hasChimney: false
+    id: 'general-store',
+    kind: 'store',
+    x: 1620,
+    y: 335,
+    w: 196,
+    h: 132,
+    isPlayerHome: false
   },
   {
-    x: 1760,
-    y: 1080,
-    w: 174,
-    h: 122,
-    isPlayerHome: false,
-    wallTop: '#c2a47c',
-    wallBot: '#997b54',
-    roofTop: '#8c522b',
-    roofBot: '#5e3317',
-    trim: '#422814',
-    hasChimney: true
+    id: 'barn-stable',
+    kind: 'barn',
+    x: 310,
+    y: 1110,
+    w: 218,
+    h: 148,
+    isPlayerHome: false
   },
   {
-    x: 1130,
-    y: 1240,
-    w: 152,
-    h: 108,
-    isPlayerHome: false,
-    wallTop: '#8c5a38',
-    wallBot: '#663e23',
-    roofTop: '#6b5b4b',
-    roofBot: '#453a2f',
-    trim: '#331d0e',
-    hasChimney: true
+    id: 'blacksmith',
+    kind: 'blacksmith',
+    x: 1050,
+    y: 1160,
+    w: 186,
+    h: 124,
+    isPlayerHome: false
+  },
+  {
+    id: 'ranch-house',
+    kind: 'ranch',
+    x: 1750,
+    y: 1120,
+    w: 204,
+    h: 126,
+    isPlayerHome: false
   }
 ];
 
-const allCabins = [playerCabin, ...neighborCabins];
-
+// Lago posicionado no oásis sudeste-central, com acesso natural pelas estradas
 const pond = {
-  x: 1240,
-  y: 860,
-  rx: 146,
-  ry: 98
+  x: 1450,
+  y: 835,
+  rx: 172,
+  ry: 116
 };
 
 const campfire = {
-  x: 840,
-  y: 555
+  x: 832,
+  y: 545
 };
 
-// Variedade de pedras e cactos em posições diversas do mapa
+// Estruturas auxiliares do Velho Oeste (sem NPCs)
+const westernProps = [
+  { kind: 'watertower', x: 1165, y: 430, r: 28 },
+  { kind: 'well', x: 965, y: 690, r: 24 },
+  { kind: 'trough', x: 548, y: 1255, w: 54, h: 22 },
+  { kind: 'wagon', x: 1960, y: 690, w: 66, h: 34 },
+  { kind: 'signpost', x: 1045, y: 585, r: 10, label: 'SALOON' },
+  { kind: 'signpost', x: 1245, y: 745, r: 10, label: 'OÁSIS' },
+  { kind: 'hay', x: 265, y: 1225, r: 18 },
+  { kind: 'hay', x: 295, y: 1252, r: 16 },
+  { kind: 'barrels', x: 1585, y: 458, r: 18 },
+  { kind: 'barrels', x: 1248, y: 405, r: 16 },
+  { kind: 'anvil', x: 1018, y: 1268, r: 14 }
+];
+
+// Pedras e juncos ao redor do lago e pelo deserto
 const rockDefinitions = [
-  { x: 420, y: 380, r: 30, variant: 'jagged', seed: 11 },
-  { x: 1120, y: 410, r: 26, variant: 'flat', seed: 23 },
-  { x: 1360, y: 650, r: 34, variant: 'twin', seed: 37 },
-  { x: 520, y: 920, r: 28, variant: 'spire', seed: 53 },
-  { x: 960, y: 790, r: 24, variant: 'flat', seed: 61 },
-  { x: 1690, y: 620, r: 32, variant: 'jagged', seed: 71 },
-  { x: 760, y: 1320, r: 30, variant: 'twin', seed: 83 },
-  { x: 2050, y: 820, r: 29, variant: 'spire', seed: 97 }
+  { x: 405, y: 370, r: 30, variant: 'jagged', seed: 11 },
+  { x: 1085, y: 345, r: 25, variant: 'flat', seed: 23 },
+  { x: 1295, y: 748, r: 26, variant: 'twin', seed: 37 },
+  { x: 1612, y: 775, r: 24, variant: 'spire', seed: 43 },
+  { x: 520, y: 905, r: 28, variant: 'spire', seed: 53 },
+  { x: 890, y: 830, r: 24, variant: 'flat', seed: 61 },
+  { x: 1965, y: 545, r: 32, variant: 'jagged', seed: 71 },
+  { x: 760, y: 1350, r: 30, variant: 'twin', seed: 83 },
+  { x: 2110, y: 940, r: 29, variant: 'spire', seed: 97 },
+  { x: 1480, y: 1380, r: 27, variant: 'flat', seed: 109 }
 ];
 
 const cactusDefinitions = [
-  { x: 350, y: 620, r: 16, variant: 'saguaro', seed: 101 },
-  { x: 560, y: 310, r: 15, variant: 'barrel', seed: 107 },
-  { x: 1050, y: 290, r: 17, variant: 'branched', seed: 113 },
-  { x: 1470, y: 460, r: 15, variant: 'barrel', seed: 127 },
-  { x: 1490, y: 980, r: 17, variant: 'saguaro', seed: 131 },
-  { x: 760, y: 1020, r: 15, variant: 'branched', seed: 137 },
-  { x: 340, y: 1040, r: 16, variant: 'saguaro', seed: 149 },
-  { x: 1290, y: 240, r: 14, variant: 'barrel', seed: 157 },
-  { x: 1920, y: 420, r: 17, variant: 'saguaro', seed: 163 },
-  { x: 2140, y: 1260, r: 15, variant: 'barrel', seed: 173 },
-  { x: 1540, y: 1380, r: 17, variant: 'branched', seed: 179 },
-  { x: 220, y: 1420, r: 16, variant: 'saguaro', seed: 181 },
-  { x: 930, y: 1110, r: 14, variant: 'barrel', seed: 191 },
-  { x: 1840, y: 860, r: 16, variant: 'branched', seed: 193 }
+  { x: 330, y: 610, r: 16, variant: 'saguaro', seed: 101 },
+  { x: 540, y: 300, r: 15, variant: 'barrel', seed: 107 },
+  { x: 960, y: 275, r: 17, variant: 'branched', seed: 113 },
+  { x: 1890, y: 320, r: 15, variant: 'barrel', seed: 127 },
+  { x: 1645, y: 935, r: 17, variant: 'saguaro', seed: 131 },
+  { x: 755, y: 1020, r: 15, variant: 'branched', seed: 137 },
+  { x: 230, y: 960, r: 16, variant: 'saguaro', seed: 149 },
+  { x: 1230, y: 895, r: 14, variant: 'barrel', seed: 157 },
+  { x: 2140, y: 420, r: 17, variant: 'saguaro', seed: 163 },
+  { x: 2160, y: 1280, r: 15, variant: 'barrel', seed: 173 },
+  { x: 1340, y: 1395, r: 17, variant: 'branched', seed: 179 },
+  { x: 210, y: 1450, r: 16, variant: 'saguaro', seed: 181 },
+  { x: 895, y: 1140, r: 14, variant: 'barrel', seed: 191 },
+  { x: 1885, y: 880, r: 16, variant: 'branched', seed: 193 }
 ];
 
 const obstacles = [
-  ...allCabins.map((c) => ({
+  ...worldBuildings.map((b) => ({
     type: 'box',
-    x: c.x + 10,
-    y: c.y + 44,
-    w: c.w - 20,
-    h: c.h - 40
+    x: b.x + 10,
+    y: b.y + Math.round(b.h * 0.36),
+    w: b.w - 20,
+    h: b.h - Math.round(b.h * 0.34)
   })),
+  ...westernProps.map((p) => {
+    if (p.w && p.h) {
+      return {
+        type: 'box',
+        x: p.x - p.w / 2,
+        y: p.y - p.h / 2,
+        w: p.w,
+        h: p.h
+      };
+    }
+    return {
+      type: 'circle',
+      x: p.x,
+      y: p.y,
+      r: p.r * 0.85
+    };
+  }),
   ...rockDefinitions.map((rk) => ({
     type: 'circle',
     kind: 'rock',
@@ -151,7 +180,7 @@ const obstacles = [
   }))
 ];
 
-const groundDetails = Array.from({ length: 185 }, (_, i) => {
+const groundDetails = Array.from({ length: 210 }, (_, i) => {
   const mod = i % 5;
   const type =
     mod === 0 ? 'pebble' :
