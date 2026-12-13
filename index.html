@@ -2,8 +2,8 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Red Dead Depention - v0.3</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Red Dead Depention - v0.4</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -71,22 +71,10 @@
       </div>
     </div>
 
-    <!-- MINIMAPAREDONDO DETALHADO -->
+    <!-- MINIMAPA REDONDO DETALHADO -->
     <div class="minimap-wrapper">
       <canvas id="minimap-canvas" width="180" height="180"></canvas>
       <div class="minimap-ring"></div>
-    </div>
-
-    <!-- CONTROLES TOUCH (MOBILE / TELAS PEQUENAS) -->
-    <div id="touch-controls" class="touch-controls">
-      <div id="joystick-zone" class="joystick-zone">
-        <div id="joystick-stick" class="joystick-stick"></div>
-      </div>
-      <div class="action-buttons">
-        <button id="btn-sprint" class="touch-btn">Correr</button>
-        <button id="btn-mount" class="touch-btn">Montar</button>
-        <button id="btn-whistle" class="touch-btn">Assoviar</button>
-      </div>
     </div>
   </section>
 
@@ -95,9 +83,10 @@
     <div id="death-banner" class="death-banner">VOCÊ MORREU</div>
   </div>
 
-  <div class="version-tag">Versão 0.3</div>
+  <div class="version-tag">Versão 0.4</div>
 
   <script src="world-data.js"></script>
   <script src="game.js"></script>
+  <script src="graficos-v04.js"></script>
 </body>
 </html>
