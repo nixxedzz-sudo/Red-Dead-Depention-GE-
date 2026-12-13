@@ -482,8 +482,6 @@ closeControlsBtn.addEventListener('click', () => {
 // CONTROLES (TECLADO E TOUCH)
 // ==========================================
 const keys = {};
-const joyInput = { x: 0, y: 0 };
-let touchSprintHeld = false;
 
 window.addEventListener('keydown', (e) => {
   const key = e.key.toLowerCase();
@@ -518,65 +516,6 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => {
   keys[e.key.toLowerCase()] = false;
 });
-
-const joyZone = document.getElementById('joystick-zone');
-const joyStick = document.getElementById('joystick-stick');
-let joyActive = false;
-
-joyZone.addEventListener('touchstart', (e) => {
-  joyActive = true;
-  updateJoystick(e.touches[0]);
-}, { passive: true });
-
-joyZone.addEventListener('touchmove', (e) => {
-  if (!joyActive) return;
-  updateJoystick(e.touches[0]);
-}, { passive: true });
-
-joyZone.addEventListener('touchend', () => {
-  joyActive = false;
-  joyInput.x = 0;
-  joyInput.y = 0;
-  joyStick.style.transform = 'translate(0px, 0px)';
-});
-
-function updateJoystick(touch) {
-  const rect = joyZone.getBoundingClientRect();
-  const cx = rect.left + rect.width / 2;
-  const cy = rect.top + rect.height / 2;
-  const maxDist = rect.width * 0.35;
-
-  let dx = touch.clientX - cx;
-  let dy = touch.clientY - cy;
-  const dist = Math.hypot(dx, dy);
-
-  if (dist > maxDist) {
-    dx = (dx / dist) * maxDist;
-    dy = (dy / dist) * maxDist;
-  }
-
-  joyStick.style.transform = `translate(${dx}px, ${dy}px)`;
-  joyInput.x = dx / maxDist;
-  joyInput.y = dy / maxDist;
-}
-
-const btnSprint = document.getElementById('btn-sprint');
-btnSprint.addEventListener('touchstart', (e) => {
-  e.preventDefault();
-  touchSprintHeld = true;
-}, { passive: false });
-btnSprint.addEventListener('touchend', () => {
-  touchSprintHeld = false;
-});
-btnSprint.addEventListener('mousedown', () => {
-  touchSprintHeld = true;
-});
-window.addEventListener('mouseup', () => {
-  touchSprintHeld = false;
-});
-
-document.getElementById('btn-mount').addEventListener('click', toggleMount);
-document.getElementById('btn-whistle').addEventListener('click', whistleHorse);
 
 // ==========================================
 // MECÂNICAS PRINCIPAIS (V0.3)
@@ -623,11 +562,9 @@ function updateHudStatus() {
   if (player.mounted) {
     const wetTag = horse.wetTimer > 0 ? ' • Cavalo Molhado' : '';
     statusBadge.textContent = `🐎 Montado no Cavalo${wetTag}`;
-    document.getElementById('btn-mount').textContent = 'Desmontar';
   } else {
     const wetTag = player.wetTimer > 0 ? ' • Roupa Molhada' : '';
     statusBadge.textContent = `🤠 A pé${wetTag}`;
-    document.getElementById('btn-mount').textContent = 'Montar';
   }
 
   const lightInfo = getLightingState(dayCycle.hour);
@@ -797,8 +734,8 @@ function updateGame(dt) {
     return;
   }
 
-  let moveX = joyInput.x;
-  let moveY = joyInput.y;
+  let moveX = 0;
+  let moveY = 0;
 
   if (keys['w'] || keys['arrowup']) moveY -= 1;
   if (keys['s'] || keys['arrowdown']) moveY += 1;
@@ -811,7 +748,7 @@ function updateGame(dt) {
     moveY /= len;
   }
 
-  const wantsSprint = Boolean(keys['shift'] || touchSprintHeld) && len > 0.05;
+  const wantsSprint = Boolean(keys['shift']) && len > 0.05;
 
   if (player.mounted) {
     horse.moving = len > 0.05;
