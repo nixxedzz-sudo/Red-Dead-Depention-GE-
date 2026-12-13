@@ -1,5 +1,5 @@
 // ==========================================
-// DADOS DO MUNDO E ESTRUTURAS ÚNICAS - V0.2
+// DADOS DO MUNDO E ESTRUTURAS ÚNICAS - V0.3
 // ==========================================
 
 const WORLD = {
@@ -104,7 +104,7 @@ const westernProps = [
   { kind: 'anvil', x: 1018, y: 1268, r: 14 }
 ];
 
-// Pedras e juncos ao redor do lago e pelo deserto
+// Pedras ao redor do lago e pelo deserto
 const rockDefinitions = [
   { x: 405, y: 370, r: 30, variant: 'jagged', seed: 11 },
   { x: 1085, y: 345, r: 25, variant: 'flat', seed: 23 },
